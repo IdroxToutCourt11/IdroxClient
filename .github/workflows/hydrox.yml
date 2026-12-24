@@ -33,3 +33,51 @@ jobs:
         with:
           name: Hydrox
           path: Hydrox-x64-setup.exe
+name: IDROX Windows
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - name: Rust
+        run: rustup toolchain install
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Outils d'installation
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          & "$env:USERPROFILE\.dotnet\tools\wix.exe" extension add -g WixToolset.BootstrapperApplications.wixext/5.0.2
+          choco install imagemagick make --no-progress -y
+          $magick = Get-ChildItem "$env:ProgramFiles\ImageMagick*" -Directory | Select-Object -First 1
+          Add-Content $env:GITHUB_PATH $magick.FullName
+          Add-Content $env:GITHUB_PATH "$env:USERPROFILE\.dotnet\tools"
+      - name: Nom et logo IDROX
+        run: |
+          cat > packaging/icons/cinnabar.svg <<'SVG'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+            <rect x="8" y="8" width="240" height="240" rx="48" fill="#101418"/>
+            <path d="M68 48h120v36h-40v88h40v36H68v-36h40V84H68z" fill="#ffffff"/>
+          </svg>
+          SVG
+          sed -i 's/<Bundle Name="Cinnabar"/<Bundle Name="IDROX"/' packaging/windows/setup.wxs
+          sed -i -E '/<(Package|Shortcut) /s/ Name="Cinnabar"/ Name="IDROX"/' packaging/windows/cinnabar.wxs
+          sed -i '/macro_rules! product_name/,/^}/ s/"Cinnabar"/"IDROX"/' crates/launcher/src/lib.rs
+          grep -q '"IDROX"' crates/launcher/src/lib.rs
+          magick -size 418x82 xc:none -font C:/Windows/Fonts/arialbd.ttf -pointsize 82 -fill white -gravity center -annotate 0 IDROX PNG32:assets/branding/title.png
+      - name: Compiler
+        run: |
+          make package-windows
+          mv .local/dist/windows-release/Cinnabar-*-x64-setup.exe Idrox-x64-setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IDROX
+          path: Idrox-x64-setup.exe
