@@ -1,227 +1,154 @@
-name: IDROX Modules
+name: IDROX Windows
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  mod:
-    runs-on: ubuntu-latest
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v6
-      - name: Code du mod
+      - name: Rust
+        run: rustup toolchain install
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Outils d'installation
+        shell: pwsh
         run: |
-          sed -i '/^.lints./,$d' examples/mods/hello/Cargo.toml
-          cat > examples/mods/hello/src/lib.rs <<'RUST'
-          use mod_api::bindings::{
-              Guest,
-              cinnabar::extension::{
-                  gameplay::Vector3,
-                  hud, input, player_state,
-                  render::{self, Line, LinePattern, Rgba},
-              },
-          };
-          use std::cell::RefCell;
-
-          const GRANTS: &str = r#"{"hud":true,"player_state":true,"players":true,"world_draw":true,"controls":true}"#;
-          #[used]
-          #[unsafe(link_section = "cinnabar:grants")]
-          static DECLARED: [u8; GRANTS.len()] = {
-              let mut out = [0; GRANTS.len()];
-              let mut i = 0;
-              while i < out.len() {
-                  out[i] = GRANTS.as_bytes()[i];
-                  i += 1;
-              }
-              out
-          };
-
-          #[derive(Default)]
-          struct State {
-              menu: bool,
-              reserved: bool,
-              fps: bool,
-              ping: bool,
-              cps: bool,
-              hitbox: bool,
-              clicks: Vec<f32>,
-              last_t: f32,
-              fps_txt: String,
-              ping_txt: String,
-              shown: String,
+          dotnet tool install --global wix --version 5.0.2
+          & "$env:USERPROFILE\.dotnet\tools\wix.exe" extension add -g WixToolset.BootstrapperApplications.wixext/5.0.2
+          choco install imagemagick make --no-progress -y
+          $magick = Get-ChildItem "$env:ProgramFiles\ImageMagick*" -Directory | Select-Object -First 1
+          Add-Content $env:GITHUB_PATH $magick.FullName
+          Add-Content $env:GITHUB_PATH "$env:USERPROFILE\.dotnet\tools"
+      - name: Nom et logo IDROX
+        run: |
+          cat > packaging/icons/cinnabar.svg <<'SVG'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+            <rect x="8" y="8" width="240" height="240" rx="48" fill="#101418"/>
+            <path d="M68 48h120v36h-40v88h40v36H68v-36h40V84H68z" fill="#ffffff"/>
+          </svg>
+          SVG
+          sed -i 's/<Bundle Name="Cinnabar"/<Bundle Name="IDROX"/' packaging/windows/setup.wxs
+          sed -i -E '/<(Package|Shortcut) /s/ Name="Cinnabar"/ Name="IDROX"/' packaging/windows/cinnabar.wxs
+          sed -i '/macro_rules! product_name/,/^}/ s/"Cinnabar"/"IDROX"/' crates/launcher/src/lib.rs
+          grep -q '"IDROX"' crates/launcher/src/lib.rs
+          magick -size 418x82 xc:none -font C:/Windows/Fonts/arialbd.ttf -pointsize 82 -fill white -gravity center -annotate 0 IDROX PNG32:assets/branding/title.png
+      - name: Menu pause IDROX
+        run: |
+          python - <<'PY'
+          p = "crates/oreui/src/pause.rs"
+          s = open(p, encoding="utf-8").read()
+          a = s.index("pub(super) fn draw(")
+          b = s.index("/// Draws the pause group with its original layout")
+          NEW_DRAW = """pub(super) fn draw(
+              canvas: &mut Canvas<'_>,
+              view: &MenuView,
+              size: [f32; 2],
+              translate: Translate<'_>,
+          ) -> Result<Option<CharacterPreview>, PaintError> {
+              let _ = translate;
+              draw_idrox(canvas, view, size)
           }
 
-          thread_local!(static S: RefCell<State> = RefCell::new(State {
-              fps: true,
-              ping: true,
-              cps: true,
-              ..Default::default()
-          }));
-
-          fn p(x: f32, y: f32, z: f32) -> Vector3 {
-              Vector3 { x, y, z }
-          }
-
-          fn mk(points: Vec<Vector3>) -> Line {
-              Line {
-                  points,
-                  width: 2.0,
-                  color: Rgba { r: 1.0, g: 0.2, b: 0.2, a: 1.0 },
-                  pattern: LinePattern::Solid,
-              }
-          }
-
-          fn cube(min: (f32, f32, f32), max: (f32, f32, f32)) -> Vec<Line> {
-              let (x0, y0, z0) = min;
-              let (x1, y1, z1) = max;
-              let mut v = vec![
-                  mk(vec![p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1), p(x0, y0, z1), p(x0, y0, z0)]),
-                  mk(vec![p(x0, y1, z0), p(x1, y1, z0), p(x1, y1, z1), p(x0, y1, z1), p(x0, y1, z0)]),
+          """
+          NEW_FN = """/// IDROX pause menu: violet-blue window on the right, your character on the left.
+          fn draw_idrox(
+              canvas: &mut Canvas<'_>,
+              view: &MenuView,
+              size: [f32; 2],
+          ) -> Result<Option<CharacterPreview>, PaintError> {
+              canvas.fill([0.0, 0.0, size[0], size[1]], [52, 30, 130, 80])?;
+              let width = (size[0] * 0.5).min(canvas.r(52.0));
+              let height = (size[1] * 0.8).min(canvas.r(36.0));
+              let left = size[0] * 0.95 - width;
+              let top = (size[1] - height) * 0.5;
+              let pad = canvas.r(2.0);
+              canvas.fill([left - 2.0, top - 2.0, left + width + 2.0, top + height + 2.0], [196, 181, 253, 255])?;
+              canvas.fill([left, top, left + width, top + height], [54, 34, 140, 240])?;
+              let split = left + width * 0.4;
+              canvas.fill([split, top + pad, split + 2.0, top + height - pad], [196, 181, 253, 120])?;
+              let middle = top + height * 0.5;
+              let big = [left, middle - canvas.r(5.0), split, middle];
+              let small = [left, middle, split, middle + canvas.r(3.0)];
+              canvas.with_scale(1.5, |canvas| canvas.text_centred("IDROX", big, HEADER5, TEXT, true))?;
+              canvas.text_centred("CLIENT", small, HEADER5, TEXT, false)?;
+              let entries = [
+                  ("Play", MenuAction::PauseResume),
+                  ("Settings", MenuAction::PauseSettings),
+                  ("Mods", MenuAction::SettingsSection(44)),
+                  ("Quitter", MenuAction::PauseDisconnect),
               ];
-              for (x, z) in [(x0, z0), (x1, z0), (x1, z1), (x0, z1)] {
-                  v.push(mk(vec![p(x, y0, z), p(x, y1, z)]));
+              let gap = canvas.r(1.0);
+              let button = (height - pad * 2.0 - gap * 3.0) / 4.0;
+              let mut y = top + pad;
+              for (label, action) in entries {
+                  let b = [split + pad, y, left + width - pad, y + button];
+                  canvas.fill([b[0] - 1.0, b[1] - 1.0, b[2] + 1.0, b[3] + 1.0], [196, 181, 253, 255])?;
+                  canvas.fill(b, [109, 94, 232, 255])?;
+                  canvas.text_centred(label, b, HEADER5, TEXT, true)?;
+                  canvas.hit(action, b)?;
+                  y += button + gap;
               }
-              v
+              let preview = [size[0] * 0.04, size[1] * 0.15, left - pad, size[1] * 0.85];
+              Ok(Some(CharacterPreview {
+                  control: preview,
+                  clip: preview,
+              }))
           }
+          """
+          s = s[:a] + NEW_DRAW + s[b:]
+          for name in ("fn draw_layout(", "fn minimum_height("):
+              assert name in s, name
+              s = s.replace(name, "#[allow(dead_code)]\n" + name, 1)
+          s = s.rstrip("\n") + "\n\n" + NEW_FN
+          open(p, "w", encoding="utf-8", newline="\n").write(s)
+          print("pause menu patched")
 
-          fn label(id: usize, text: &str, anchor: &str, x: f32, y: f32) -> String {
-              format!(
-                  r#"{{"l{id}":{{"type":"label","text":"{text}","color":[1,1,1],"anchor_from":"{anchor}","anchor_to":"{anchor}","offset":[{x},{y}]}}}}"#
-              )
-          }
-
-          fn onoff(on: bool) -> &'static str {
-              if on { "ON" } else { "OFF" }
-          }
-
-          struct Idrox;
-
-          impl Guest for Idrox {
-              fn init() {}
-
-              fn frame() {
-                  S.with(|cell| {
-                      let mut s = cell.borrow_mut();
-                      let Ok(c) = input::read_controls() else { return };
-                      let now = c.seconds;
-
-                      if c.gameplay {
-                          for k in &c.keys_pressed {
-                              match k.as_str() {
-                                  "KeyL" => s.menu = !s.menu,
-                                  "MouseLeft" => s.clicks.push(now),
-                                  "Digit1" if s.menu => s.fps = !s.fps,
-                                  "Digit2" if s.menu => s.ping = !s.ping,
-                                  "Digit3" if s.menu => s.cps = !s.cps,
-                                  "Digit4" if s.menu => s.hitbox = !s.hitbox,
-                                  _ => {}
-                              }
-                          }
+          m = "crates/client-shell/src/menu.rs"
+          t = open(m, encoding="utf-8").read()
+          old = "            MenuAction::SettingsSection(section) => self.activate_settings_section(section),\n"
+          assert old in t
+          new = """            MenuAction::SettingsSection(44) if self.nav.screen == MenuScreen::Pause => {
+                          launcher::IDROX_OPEN_MODS.store(true, std::sync::atomic::Ordering::Relaxed);
+                          self.set_visible(false);
                       }
-                      s.clicks.retain(|t| now - *t <= 1.0);
+          """ + old
+          open(m, "w", encoding="utf-8", newline="\n").write(t.replace(old, new, 1))
 
-                      if s.menu != s.reserved {
-                          let keys: Vec<String> = if s.menu {
-                              ["Digit1", "Digit2", "Digit3", "Digit4"].iter().map(|k| k.to_string()).collect()
-                          } else {
-                              Vec::new()
-                          };
-                          if input::reserve_keys(&keys).is_ok() {
-                              s.reserved = s.menu;
-                          }
-                      }
+          l = "crates/launcher/src/lib.rs"
+          t = open(l, encoding="utf-8").read().rstrip("\n")
+          t += """
 
-                      if now - s.last_t >= 0.5 || now < s.last_t {
-                          s.last_t = now;
-                          s.fps_txt = match player_state::read_fps() {
-                              Ok(Some(f)) => format!("{}", f.round() as u32),
-                              _ => "--".to_string(),
-                          };
-                          s.ping_txt = match player_state::read_ping() {
-                              Ok(Some(m)) => format!("{m}"),
-                              _ => "--".to_string(),
-                          };
-                      }
+          /// Set by the pause menu's Mods button; the mod input then receives one L press.
+          pub static IDROX_OPEN_MODS: std::sync::atomic::AtomicBool =
+              std::sync::atomic::AtomicBool::new(false);
+          """
+          open(l, "w", encoding="utf-8", newline="\n").write(t)
 
-                      let mut items: Vec<String> = Vec::new();
-                      let mut row = 0usize;
-                      let mut stat = |text: String, items: &mut Vec<String>| {
-                          items.push(label(row, &text, "top_right", -4.0, 4.0 + 11.0 * row as f32));
-                          row += 1;
-                      };
-                      if s.fps {
-                          stat(format!("FPS: {}", s.fps_txt), &mut items);
-                      }
-                      if s.ping {
-                          stat(format!("MS: {}", s.ping_txt), &mut items);
-                      }
-                      if s.cps {
-                          stat(format!("CPS: {}", s.clicks.len()), &mut items);
-                      }
-                      if s.menu {
-                          let lines = [
-                              "IDROX CLIENT - L pour fermer".to_string(),
-                              format!("1  FPS  [{}]", onoff(s.fps)),
-                              format!("2  MS  [{}]", onoff(s.ping)),
-                              format!("3  CPS  [{}]", onoff(s.cps)),
-                              format!("4  Hitbox  [{}]", onoff(s.hitbox)),
-                          ];
-                          for (i, t) in lines.iter().enumerate() {
-                              items.push(label(100 + i, t, "top_left", 6.0, 6.0 + 11.0 * i as f32));
-                          }
-                      }
-
-                      let json = if items.is_empty() {
-                          String::new()
-                      } else {
-                          let doc = format!(
-                              r#"{{"namespace":"hud","root":{{"type":"panel","size":["100%","100%"],"controls":[{}]}}}}"#,
-                              items.join(",")
-                          );
-                          let bs = char::from(92u8);
-                          let esc = doc.replace('"', &format!("{bs}{}", '"'));
-                          format!(r#"{{"screen":"hud.root","document":"{esc}","bindings":{{}}}}"#)
-                      };
-                      if json != s.shown {
-                          if hud::set_surface(&json).is_ok() {
-                              s.shown = json;
-                          }
-                      }
-
-                      if s.hitbox {
-                          let me = match player_state::read_world() {
-                              Ok(Some(w)) => Some(w.runtime_id),
-                              _ => None,
-                          };
-                          if let Ok(list) = player_state::read_actors_limited(12) {
-                              let mut lines: Vec<Line> = Vec::new();
-                              for o in list {
-                                  let a = o.actor;
-                                  if !a.player || Some(a.runtime_id) == me {
-                                      continue;
-                                  }
-                                  if a.boxes.is_empty() {
-                                      let (x, y, z) = a.position;
-                                      lines.extend(cube((x - 0.3, y, z - 0.3), (x + 0.3, y + 1.8, z + 0.3)));
-                                  } else {
-                                      for b in &a.boxes {
-                                          lines.extend(cube(b.min, b.max));
-                                      }
-                                  }
-                              }
-                              let _ = render::draw_lines(&lines);
-                          }
-                      }
-                  });
+          d = "app/src/modding/drive.rs"
+          t = open(d, encoding="utf-8").read()
+          old = "    let native_editing = std::mem::take(&mut extension.native_editing);\n"
+          assert old in t
+          new = old + """    if captured
+                  && !absorbed
+                  && launcher::IDROX_OPEN_MODS.swap(false, std::sync::atomic::Ordering::Relaxed)
+              {
+                  controls.keys_pressed.push("KeyL".into());
               }
-          }
-
-          mod_api::bindings::export!(Idrox with_types_in mod_api::bindings);
-          RUST
+          """
+          open(d, "w", encoding="utf-8", newline="\n").write(t.replace(old, new, 1))
+          print("mods button opens L menu")
+          PY
       - name: Compiler
         run: |
-          rustup toolchain install
-          cargo build -p hello-mod --target wasm32-unknown-unknown --release --locked
-          cargo run -p mod-host --bin mod-host --locked -- pack target/wasm32-unknown-unknown/release/hello_mod.wasm idrox-modules.wasm
+          make package-windows
+          mv .local/dist/windows-release/Cinnabar-*-x64-setup.exe Idrox-x64-setup.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: IDROXModules
-          path: idrox-modules.wasm
+          name: IDROX
+          path: Idrox-x64-setup.exe
