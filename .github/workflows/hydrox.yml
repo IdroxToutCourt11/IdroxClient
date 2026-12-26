@@ -144,6 +144,18 @@ jobs:
           open(d, "w", encoding="utf-8", newline="\n").write(t.replace(old, new, 1))
           print("mods button opens L menu")
           PY
+      - name: Sans particules
+        run: |
+          python - <<'PY'
+          p = "crates/particles/src/system.rs"
+          s = open(p, encoding="utf-8").read()
+          for head in ("pub fn spawn(&mut self, request: &SpawnRequest) -> Option<u64> {\n",
+                       "pub fn spawn_terrain(&mut self, request: &SpawnRequest) -> Option<u64> {\n"):
+              assert head in s, head
+              s = s.replace(head, head + "        if !request.position[0].is_nan() {\n            return None;\n        }\n", 1)
+          open(p, "w", encoding="utf-8", newline="\n").write(s)
+          print("particles off")
+          PY
       - name: Compiler
         run: |
           make package-windows
