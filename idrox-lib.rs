@@ -13,8 +13,8 @@ use mod_api::bindings::{
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
-const COUNT: usize = 13;
-const NAMES: [&str; COUNT] = ["CPS", "FPS", "Ping", "Coords", "Touches", "Heure", "Hitbox", "Fullbright", "Beau", "Zoom C", "Sprint", "Viseur", "Armure"];
+const COUNT: usize = 14;
+const NAMES: [&str; COUNT] = ["CPS", "FPS", "Ping", "Coords", "Touches", "Heure", "Hitbox", "Fullbright", "Beau", "Zoom C", "Sprint", "Viseur", "Armure", "Hotbar"];
 const CPS: usize = 0;
 const FPS: usize = 1;
 const PING: usize = 2;
@@ -27,6 +27,11 @@ const ZOOM: usize = 9;
 const SPRINT: usize = 10;
 const VISEUR: usize = 11;
 const ARMURE: usize = 12;
+const HOTBAR: usize = 13;
+const SHAPES: [&str; 3] = ["Rond", "Carre", "Losange"];
+const ROND: &[(i32, i32, i32, i32)] = &[(7, 0, 6, 1), (5, 1, 2, 1), (13, 1, 2, 1), (3, 2, 2, 1), (15, 2, 2, 1), (2, 3, 1, 2), (17, 3, 1, 2), (1, 5, 1, 2), (18, 5, 1, 2), (0, 7, 1, 6), (19, 7, 1, 6), (1, 13, 1, 2), (18, 13, 1, 2), (2, 15, 1, 2), (17, 15, 1, 2), (3, 17, 2, 1), (15, 17, 2, 1), (5, 18, 2, 1), (13, 18, 2, 1), (7, 19, 6, 1)];
+const CARRE: &[(i32, i32, i32, i32)] = &[(0, 0, 20, 1), (0, 1, 1, 19), (19, 1, 1, 19), (1, 19, 18, 1)];
+const LOSANGE: &[(i32, i32, i32, i32)] = &[(9, 0, 2, 1), (8, 1, 1, 1), (11, 1, 1, 1), (7, 2, 1, 1), (12, 2, 1, 1), (6, 3, 1, 1), (13, 3, 1, 1), (5, 4, 1, 1), (14, 4, 1, 1), (4, 5, 1, 1), (15, 5, 1, 1), (3, 6, 1, 1), (16, 6, 1, 1), (2, 7, 1, 1), (17, 7, 1, 1), (1, 8, 1, 1), (18, 8, 1, 1), (0, 9, 1, 2), (19, 9, 1, 2), (1, 11, 1, 1), (18, 11, 1, 1), (2, 12, 1, 1), (17, 12, 1, 1), (3, 13, 1, 1), (16, 13, 1, 1), (4, 14, 1, 1), (15, 14, 1, 1), (5, 15, 1, 1), (14, 15, 1, 1), (6, 16, 1, 1), (13, 16, 1, 1), (7, 17, 1, 1), (12, 17, 1, 1), (8, 18, 1, 1), (11, 18, 1, 1), (9, 19, 2, 1)];
 const GRANTS: &str = r#"{"hud":true,"controls":true,"player_state":true,"players":true,"entities":true,"world_draw":true,"fullbright":true,"clock":true,"settings":true,"render":true,"environment":true,"camera":true,"movement":true}"#;
 #[used]
 #[unsafe(link_section = "cinnabar:grants")]
@@ -64,6 +69,11 @@ const PALETTE: [(&str, [f32; 3]); 8] = [
     ("Cyan", [0.2, 0.9, 1.0]),
     ("Bleu", [0.35, 0.55, 1.0]),
     ("Violet", [0.75, 0.4, 1.0]),
+];
+/// Touches de zoom au choix ; l'indice est rangé dans le champ couleur.
+const ZOOM_KEYS: [(&str, &str); 8] = [
+    ("KeyC", "C"), ("KeyV", "V"), ("KeyB", "B"), ("KeyX", "X"),
+    ("KeyG", "G"), ("KeyH", "H"), ("KeyR", "R"), ("KeyF", "F"),
 ];
 const MAX_HITBOXES: usize = 12;
 
@@ -110,7 +120,7 @@ struct State {
 
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State {
-        on: [true, true, true, false, false, false, false, false, false, false, false, false, false],
+        on: [true, true, true, false, false, false, false, false, false, false, false, false, false, false],
         style: std::array::from_fn(default_style),
         view: View::Menu,
         tab: 0,
@@ -234,55 +244,56 @@ fn escape(text: &str) -> String {
 /// Cadre commun : fond, titre, bouton de fermeture.
 fn window(title: &str) -> Page {
     let mut page = Page::default();
-    page.rect(0, 0, 440, 220, "[0.07,0.07,0.09]", 0.88, 1);
-    page.rect(0, 30, 440, 1, "[1,1,1]", 0.6, 2);
-    page.rect(10, 9, 4, 14, "[0.35,0.7,1.0]", 1.0, 4);
+    page.rect(0, 0, 460, 220, "[0.08,0.05,0.14]", 0.92, 1);
+    page.rect(0, 30, 460, 1, "[1,1,1]", 0.6, 2);
+    page.rect(10, 9, 4, 14, "[0.6,0.35,1.0]", 1.0, 4);
     page.label(20, 12, title);
     let index = page.controls.len();
     page.controls.push(format!(r#"{{"kind":"button","id":"c{index}","label":"X"}}"#));
-    page.items.push(button("close", 414, 6, 20, 18, "mod.close", &[
+    page.items.push(button("close", 434, 6, 20, 18, "mod.close", &[
         rect("bg", 0, 0, 20, 18, "[1,1,1]", 0.14, 3),
         label("x", 7, 5, "X"),
     ]));
     page
 }
 
-/// Grille des modules. Les "..." n'apparaissent que sur un module activé.
+/// Menu violet : interrupteurs à gauche, actions à droite.
 fn menu_page(s: &State) {
     let mut page = window("IDROX");
-    page.rect(100, 30, 1, 190, "[1,1,1]", 0.6, 2);
-    for (i, name) in TABS.iter().enumerate() {
-        let alpha = if i == s.tab { 0.32 } else { 0.10 };
-        page.text_button(&format!("tab-{i}"), 6, 38 + i as i32 * 28, 88, name, alpha);
-    }
-    let shown = (0..COUNT).filter(|&i| match s.tab {
-        1 => i < FIRST_VISUAL,
-        2 => i >= FIRST_VISUAL,
-        _ => true,
-    });
-    for (slot, i) in shown.enumerate() {
-        let x = 108 + (slot as i32 % 4) * 82;
-        let y = 34 + (slot as i32 / 4) * 46;
-        let on = s.on[i];
-        let color = if on { "[0.25,0.95,0.3]" } else { "[0.95,0.25,0.25]" };
-        page.rect(x, y, 76, 43, "[1,1,1]", 0.14, 2);
-        // Deux zones distinctes pour que "..." ne bascule pas le module.
-        page.click(&format!("on-{i}"), x, y + 16, 76, 27, &[
-            centered("name", 2, NAMES[i]),
-            rect("pill", 22, 15, 32, 8, color, 1.0, 4),
-        ]);
-        if on && (i < FULLBRIGHT || i == BEAU) {
-            page.text_button(&format!("set-{i}"), x + 50, y - 2, 24, "...", 0.2);
+    page.label(10, 38, "A l'ecran");
+    page.label(10, 138, "En jeu");
+    let screen = [CPS, FPS, PING, COORDS, KEYS, 5, ARMURE, VISEUR];
+    let game = [HITBOX, FULLBRIGHT, BEAU, ZOOM, SPRINT, HOTBAR];
+    for (list, top) in [(&screen[..], 50), (&game[..], 150)] {
+        for (slot, &i) in list.iter().enumerate() {
+            let x = 10 + (slot as i32 % 3) * 108;
+            let y = top + (slot as i32 / 3) * 28;
+            let on = s.on[i];
+            page.rect(x, y, 104, 24, "[0.6,0.45,1]", 0.14, 2);
+            page.label(x + 5, y + 8, NAMES[i]);
+            let track = if on { "[0.55,0.3,0.95]" } else { "[0.3,0.27,0.38]" };
+            let knob = if on { 18 } else { 2 };
+            page.click(&format!("on-{i}"), x + 72, y + 6, 30, 12, &[
+                rect("track", 0, 0, 30, 12, track, 1.0, 4),
+                rect("knob", knob, 2, 10, 8, "[1,1,1]", 1.0, 5),
+            ]);
+            page.text_button(&format!("set-{i}"), x + 58, y + 2, 12, "...", 0.2);
         }
     }
-    page.publish(Some((440, 220)));
+    page.rect(338, 36, 1, 176, "[0.6,0.45,1]", 0.6, 2);
+    page.label(348, 38, "Reglages");
+    page.text_button("editor", 348, 52, 102, "Placer le HUD", 0.3);
+    page.text_button("reset-all", 348, 78, 102, "Reinitialiser", 0.14);
+    page.label(348, 112, "Menu : L");
+    page.label(348, 126, &format!("Zoom : {}", ZOOM_KEYS[s.style[ZOOM].color].1));
+    page.publish(Some((460, 220)));
 }
 
 /// Page de réglages d'un module.
 fn settings_page(s: &State, i: usize) {
     let style = s.style[i];
     let mut page = window(&format!("Réglages : {}", NAMES[i]));
-    if i != BEAU {
+    if ![BEAU, ZOOM, SPRINT, FULLBRIGHT, ARMURE, HOTBAR].contains(&i) {
         page.label(16, 44, &format!("Couleur : {}", PALETTE[style.color].0));
         for c in 0..PALETTE.len() {
             let x = 16 + c as i32 * 34;
@@ -291,14 +302,36 @@ fn settings_page(s: &State, i: usize) {
             page.click(&format!("col-{c}"), x, 60, 26, 20, &[rect("c", 0, 0, 26, 20, &rgb(c), 1.0, 4)]);
         }
     }
+    if i == ZOOM {
+        page.label(16, 50, &format!("Touche : {}", ZOOM_KEYS[style.color].1));
+        page.text_button("key-next", 150, 44, 90, "Changer", 0.2);
+    }
+    if i == SPRINT {
+        let text = if style.back { "Sneak bascule : non" } else { "Sneak bascule : oui" };
+        page.text_button("back", 16, 60, 140, text, 0.2);
+    }
+    if i == FULLBRIGHT {
+        page.label(16, 60, "Activer ou couper : aucun autre reglage.");
+    }
+    if i == ARMURE {
+        let text = if style.back { "Position : gauche" } else { "Position : droite" };
+        page.text_button("back", 16, 60, 140, text, 0.2);
+    }
     let what = match i {
-        HITBOX => "Épaisseur",
-        BEAU => "Intensité",
+        HITBOX => "Epaisseur",
+        BEAU => "Intensite",
+        ZOOM => "Force du zoom",
         _ => "Taille",
     };
-    page.label(16, 100, &format!("{what} : {:.0} %", style.size * 100.0));
-    page.text_button("size-down", 150, 94, 30, "-", 0.2);
-    page.text_button("size-up", 186, 94, 30, "+", 0.2);
+    if i == HOTBAR {
+        page.label(16, 50, &format!("Forme : {}", SHAPES[style.color % 3]));
+        page.text_button("shape", 150, 44, 90, "Changer", 0.2);
+    }
+    if i != SPRINT && i != FULLBRIGHT && i != HOTBAR {
+        page.label(16, 100, &format!("{what} : {:.0} %", style.size * 100.0));
+        page.text_button("size-down", 150, 94, 30, "-", 0.2);
+        page.text_button("size-up", 186, 94, 30, "+", 0.2);
+    }
     if i < FIRST_VISUAL {
         let text = if style.back { "Fond : oui" } else { "Fond : non" };
         page.text_button("back", 16, 128, 100, text, 0.2);
@@ -306,7 +339,7 @@ fn settings_page(s: &State, i: usize) {
     }
     page.text_button("reset", 16, 188, 100, "Par défaut", 0.2);
     page.text_button("menu", 324, 188, 100, "Retour", 0.3);
-    page.publish(Some((440, 220)));
+    page.publish(Some((460, 220)));
 }
 
 /// Texte affiché par un module du HUD.
@@ -361,6 +394,7 @@ fn module_items(s: &State, i: usize, text: &str) -> [String; 2] {
 /// Redessine le HUD seulement quand son contenu a changé.
 fn draw_hud(s: &mut State) {
     let mut items = Vec::new();
+    let mut bindings: Vec<String> = Vec::new();
     for i in 0..FIRST_VISUAL {
         if s.on[i] && s.view != View::Editor {
             let text = module_text(s, i);
@@ -371,28 +405,49 @@ fn draw_hud(s: &mut State) {
         let (width, height) = hud::read_viewport().map_or((480.0, 270.0), |v| (v.width, v.height));
         if s.on[VISEUR] {
             let (cx, cy) = (width as i32 / 2, height as i32 / 2);
-            let green = "[0.2,1,0.6]";
-            items.push(rect("ch0", cx - 6, cy, 4, 1, green, 1.0, 6));
-            items.push(rect("ch1", cx + 3, cy, 4, 1, green, 1.0, 6));
-            items.push(rect("ch2", cx, cy - 6, 1, 4, green, 1.0, 6));
-            items.push(rect("ch3", cx, cy + 3, 1, 4, green, 1.0, 6));
+            let style = s.style[VISEUR];
+            let color = rgb(style.color);
+            let len = (4.0 * style.size).round() as i32;
+            items.push(rect("ch0", cx - 2 - len, cy, len, 1, &color, 1.0, 6));
+            items.push(rect("ch1", cx + 3, cy, len, 1, &color, 1.0, 6));
+            items.push(rect("ch2", cx, cy - 2 - len, 1, len, &color, 1.0, 6));
+            items.push(rect("ch3", cx, cy + 3, 1, len, &color, 1.0, 6));
+        }
+        if s.on[HOTBAR] {
+            let shape = [ROND, CARRE, LOSANGE][s.style[HOTBAR].color % 3];
+            let selected = match player_state::read_selected_slot() {
+                Ok(Some(held)) => i32::from(held.slot),
+                _ => -1,
+            };
+            let left = width as i32 / 2 - 90;
+            let top = height as i32 - 21;
+            for slot in 0..9 {
+                let color = if slot == selected { "[1,1,1]" } else { "[0.6,0.4,1]" };
+                for (k, &(x, y, w, h)) in shape.iter().enumerate() {
+                    items.push(rect(&format!("hb{slot}_{k}"), left + slot * 20 + x, top + y, w, h, color, 1.0, 1));
+                }
+            }
         }
         if s.on[ARMURE] {
             if let Ok(Some(equipment)) = player_state::read_equipment() {
-                let names = ["Casque", "Plastron", "Jambes", "Bottes"];
-                for (i, (name, slot)) in names.iter().zip(equipment.armor.iter()).enumerate() {
-                    let value = match &slot.item {
-                        Some(item) => match (item.damage, item.max_durability) {
-                            (damage, Some(max)) if max > 0 => {
-                                let left = max.saturating_sub(damage.unwrap_or(0));
-                                format!("{}%", u64::from(left) * 100 / u64::from(max))
-                            }
-                            _ => "ok".into(),
-                        },
-                        None => "-".into(),
-                    };
-                    let y = height as i32 - 62 + i as i32 * 10;
-                    items.push(label(&format!("ar{i}"), 4, y, &format!("{name} {value}")));
+                let style = s.style[ARMURE];
+                let icon = (16.0 * style.size).round() as i32;
+                let x = if style.back { 4 } else { width as i32 - icon - 34 };
+                for (i, slot) in equipment.armor.iter().enumerate() {
+                    let Some(item) = &slot.item else { continue };
+                    let Some(identifier) = &item.identifier else { continue };
+                    let y = height as i32 - 12 - (4 - i as i32) * (icon + 2);
+                    items.push(format!(
+                        r##"{{"ic{i}":{{"type":"custom","renderer":"inventory_item_renderer","size":[{icon},{icon}],"offset":[{x},{y}],"anchor_from":"top_left","anchor_to":"top_left","layer":5,"bindings":[{{"binding_name":"#a{i}","binding_name_override":"#item_renderer_data"}}]}}}}"##
+                    ));
+                    bindings.push(format!(
+                        r##""#a{i}":{{"item":{{"identifier":"{identifier}","metadata":0}}}}"##
+                    ));
+                    if let Some(max) = item.max_durability.filter(|max| *max > 0) {
+                        let left = max.saturating_sub(item.damage.unwrap_or(0));
+                        let percent = u64::from(left) * 100 / u64::from(max);
+                        items.push(label(&format!("ar{i}"), x + icon + 4, y + icon / 2 - 4, &format!("{percent}%")));
+                    }
                 }
             }
         }
@@ -404,7 +459,11 @@ fn draw_hud(s: &mut State) {
             r#"{{"namespace":"idroxhud","root":{{"type":"panel","size":["100%","100%"],"controls":[{}]}}}}"#,
             items.join(",")
         );
-        format!(r#"{{"screen":"idroxhud.root","document":"{}"}}"#, escape(&document))
+        format!(
+            r#"{{"screen":"idroxhud.root","document":"{}","bindings":{{{}}}}}"#,
+            escape(&document),
+            bindings.join(",")
+        )
     };
     if json != s.hud {
         match hud::set_surface(&json) {
@@ -484,7 +543,7 @@ fn click(s: &mut State, id: &str) -> bool {
             }
             saved = true;
         }
-        ("set", Some(i), _) if i < FULLBRIGHT || i == BEAU => s.view = View::Settings(i),
+        ("set", Some(i), _) if i < COUNT => s.view = View::Settings(i),
         ("col", Some(c), Some(i)) if c < PALETTE.len() => {
             s.style[i].color = c;
             saved = true;
@@ -492,6 +551,14 @@ fn click(s: &mut State, id: &str) -> bool {
         ("size", _, Some(i)) => {
             let step = if id == "size-up" { 0.25 } else { -0.25 };
             s.style[i].size = (s.style[i].size + step).clamp(0.5, 3.0);
+            saved = true;
+        }
+        ("key", _, Some(i)) => {
+            s.style[i].color = (s.style[i].color + 1) % ZOOM_KEYS.len();
+            saved = true;
+        }
+        ("shape", _, Some(i)) => {
+            s.style[i].color = (s.style[i].color + 1) % SHAPES.len();
             saved = true;
         }
         ("back", _, Some(i)) => {
@@ -699,13 +766,14 @@ impl Guest for Idrox {
             }
             let mut rebuilt = false;
             if controls.gameplay && !controls.panel_open {
-                if s.on[ZOOM] && held("KeyC") {
-                    let _ = camera::set_view_scale(0.3, 0.3);
+                if s.on[ZOOM] && held(ZOOM_KEYS[s.style[ZOOM].color].0) {
+                    let scale = (0.35 / s.style[ZOOM].size).clamp(0.1, 1.0);
+                    let _ = camera::set_view_scale(scale, scale);
                 }
                 if s.on[SPRINT] {
                     let _ = gameplay::set_control_modes(Some(gameplay::ControlModes {
                         toggle_sprint: false,
-                        toggle_sneak: false,
+                        toggle_sneak: !s.style[SPRINT].back,
                         always_sprint: true,
                     }));
                 }
