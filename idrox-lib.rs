@@ -29,17 +29,13 @@ const SPRINT: usize = 10;
 const VISEUR: usize = 11;
 const ARMURE: usize = 12;
 const HOTBAR: usize = 13;
-const SHAPES: [&str; 3] = ["Rond", "Carre", "Losange"];
-const ROND: &[(i32, i32, i32, i32)] = &[(7, 0, 6, 1), (5, 1, 2, 1), (13, 1, 2, 1), (3, 2, 2, 1), (15, 2, 2, 1), (2, 3, 1, 2), (17, 3, 1, 2), (1, 5, 1, 2), (18, 5, 1, 2), (0, 7, 1, 6), (19, 7, 1, 6), (1, 13, 1, 2), (18, 13, 1, 2), (2, 15, 1, 2), (17, 15, 1, 2), (3, 17, 2, 1), (15, 17, 2, 1), (5, 18, 2, 1), (13, 18, 2, 1), (7, 19, 6, 1)];
-const CARRE: &[(i32, i32, i32, i32)] = &[(0, 0, 20, 1), (0, 1, 1, 19), (19, 1, 1, 19), (1, 19, 18, 1)];
-const LOSANGE: &[(i32, i32, i32, i32)] = &[(9, 0, 2, 1), (8, 1, 1, 1), (11, 1, 1, 1), (7, 2, 1, 1), (12, 2, 1, 1), (6, 3, 1, 1), (13, 3, 1, 1), (5, 4, 1, 1), (14, 4, 1, 1), (4, 5, 1, 1), (15, 5, 1, 1), (3, 6, 1, 1), (16, 6, 1, 1), (2, 7, 1, 1), (17, 7, 1, 1), (1, 8, 1, 1), (18, 8, 1, 1), (0, 9, 1, 2), (19, 9, 1, 2), (1, 11, 1, 1), (18, 11, 1, 1), (2, 12, 1, 1), (17, 12, 1, 1), (3, 13, 1, 1), (16, 13, 1, 1), (4, 14, 1, 1), (15, 14, 1, 1), (5, 15, 1, 1), (14, 15, 1, 1), (6, 16, 1, 1), (13, 16, 1, 1), (7, 17, 1, 1), (12, 17, 1, 1), (8, 18, 1, 1), (11, 18, 1, 1), (9, 19, 2, 1)];
 const HALO: usize = 14;
 const CROWN: usize = 15;
 const TRAIL: usize = 16;
 const CATEGORIES: [(&str, &[usize]); 4] = [
-    ("Tout", &[1, 0, 2, 3, 4, 12, 5, 11, 6, 7, 8, 9, 10, 13, 14, 15, 16]),
+    ("Tout", &[1, 0, 2, 3, 4, 12, 5, 11, 6, 7, 8, 9, 10, 14, 15, 16]),
     ("Ecran", &[1, 0, 2, 3, 4, 12, 5, 11]),
-    ("Jeu", &[6, 7, 8, 9, 10, 13]),
+    ("Jeu", &[6, 7, 8, 9, 10]),
     ("Cosmetiques", &[14, 15, 16]),
 ];
 const ICONS: [&str; COUNT] = [
@@ -48,6 +44,69 @@ const ICONS: [&str; COUNT] = [
     "golden_helmet", "blaze_powder",
 ];
 thread_local!(static PATH: RefCell<VecDeque<(f32, f32, f32)>> = RefCell::new(VecDeque::new()));
+/// Thème : nom, fond, cartes, accent, éteint, texte.
+struct Theme {
+    name: &'static str,
+    bg: &'static str,
+    card: &'static str,
+    accent: &'static str,
+    off: &'static str,
+    text: &'static str,
+}
+const fn theme(name: &'static str, bg: &'static str, card: &'static str, accent: &'static str, off: &'static str, text: &'static str) -> Theme {
+    Theme { name, bg, card, accent, off, text }
+}
+const THEMES: [Theme; 6] = [
+    theme("Violet", "[0.08,0.05,0.14]", "[0.6,0.45,1]", "[0.55,0.3,0.95]", "[0.3,0.27,0.38]", "[1,1,1]"),
+    theme("Rose", "[0.24,0.05,0.14]", "[1,0.5,0.75]", "[0.93,0.28,0.6]", "[0.42,0.2,0.3]", "[1,1,1]"),
+    theme("Fleurs", "[0.05,0.17,0.1]", "[0.7,0.95,0.6]", "[0.85,0.35,0.55]", "[0.22,0.34,0.25]", "[1,1,1]"),
+    theme("Galaxie", "[0.02,0.02,0.09]", "[0.35,0.5,1]", "[0.3,0.25,0.8]", "[0.16,0.17,0.3]", "[1,1,1]"),
+    theme("Dessin", "[0.98,0.97,0.92]", "[0.45,0.3,0.75]", "[0.76,0.68,0.98]", "[0.82,0.8,0.76]", "[0.12,0.08,0.2]"),
+    theme("Bleu", "[0.03,0.08,0.22]", "[0.35,0.65,1]", "[0.15,0.45,0.95]", "[0.2,0.28,0.45]", "[1,1,1]"),
+];
+thread_local!(static THEME: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+/// Couleur du menu selon le thème ; le HUD (hors menu) garde ses couleurs.
+fn tint(color: &str) -> &str {
+    let index = THEME.get();
+    if index == 0 || index >= THEMES.len() {
+        return color;
+    }
+    let t = &THEMES[index];
+    match color {
+        "[0.08,0.05,0.14]" => t.bg,
+        "[0.6,0.45,1]" => t.card,
+        "[0.55,0.3,0.95]" | "[0.6,0.35,1.0]" => t.accent,
+        "[0.3,0.27,0.38]" => t.off,
+        "[1,1,1]" if t.name == "Dessin" => "[0.35,0.2,0.65]",
+        other => other,
+    }
+}
+
+fn ink() -> &'static str {
+    THEMES.get(THEME.get()).map_or("[1,1,1]", |t| t.text)
+}
+
+/// Petits dessins du thème, derrière les cartes.
+fn decorate(page: &mut Page) {
+    // Peu d'éléments : le budget de calcul d'un mod est limité.
+    match THEMES[THEME.get() % THEMES.len()].name {
+        "Fleurs" => {
+            page.rect(50, 150, 5, 15, "[1,0.6,0.8]", 1.0, 2);
+            page.rect(45, 155, 15, 5, "[1,0.6,0.8]", 1.0, 2);
+        }
+        "Galaxie" => {
+            page.rect(30, 150, 2, 2, "[1,0.95,1]", 1.0, 2);
+            page.rect(72, 168, 2, 2, "[1,0.95,1]", 1.0, 2);
+        }
+        "Dessin" => {
+            page.rect(3, 2, 450, 2, "[0.35,0.2,0.65]", 0.8, 2);
+            page.rect(6, 217, 449, 2, "[0.35,0.2,0.65]", 0.8, 2);
+        }
+        _ => {}
+    }
+}
+thread_local!(static DIRTY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 const GRANTS: &str = r#"{"hud":true,"controls":true,"player_state":true,"players":true,"entities":true,"world_draw":true,"fullbright":true,"clock":true,"settings":true,"render":true,"environment":true,"camera":true,"movement":true}"#;
 #[used]
 #[unsafe(link_section = "cinnabar:grants")]
@@ -157,6 +216,7 @@ thread_local! {
 
 /// Un rectangle de couleur placé depuis le coin haut gauche de son parent.
 fn rect(name: &str, x: i32, y: i32, w: i32, h: i32, color: &str, alpha: f32, layer: i32) -> String {
+    let color = tint(color);
     format!(
         r#"{{"{name}":{{"type":"image","texture":"textures/ui/White","color":{color},"alpha":{alpha},"size":[{w},{h}],"offset":[{x},{y}],"anchor_from":"top_left","anchor_to":"top_left","layer":{layer}}}}}"#
     )
@@ -164,14 +224,16 @@ fn rect(name: &str, x: i32, y: i32, w: i32, h: i32, color: &str, alpha: f32, lay
 
 fn label(name: &str, x: i32, y: i32, text: &str) -> String {
     format!(
-        r#"{{"{name}":{{"type":"label","text":"{text}","color":[1,1,1],"offset":[{x},{y}],"anchor_from":"top_left","anchor_to":"top_left","layer":5}}}}"#
+        r#"{{"{name}":{{"type":"label","text":"{text}","color":{},"offset":[{x},{y}],"anchor_from":"top_left","anchor_to":"top_left","layer":5}}}}"#,
+        ink()
     )
 }
 
 /// Texte centré horizontalement dans sa carte.
 fn centered(name: &str, y: i32, text: &str) -> String {
     format!(
-        r#"{{"{name}":{{"type":"label","text":"{text}","color":[1,1,1],"offset":[0,{y}],"anchor_from":"top_middle","anchor_to":"top_middle","layer":5}}}}"#
+        r#"{{"{name}":{{"type":"label","text":"{text}","color":{},"offset":[0,{y}],"anchor_from":"top_middle","anchor_to":"top_middle","layer":5}}}}"#,
+        ink()
     )
 }
 
@@ -267,8 +329,7 @@ fn window(title: &str) -> Page {
     let mut page = Page::default();
     page.rect(0, 0, 460, 220, "[0.08,0.05,0.14]", 0.92, 1);
     if title == "IDROX CLIENT" {
-        page.rect(0, 220, 460, 42, "[0.08,0.05,0.14]", 0.92, 1);
-        page.rect(106, 36, 1, 220, "[0.6,0.45,1]", 0.6, 2);
+        page.rect(106, 36, 1, 178, "[0.6,0.45,1]", 0.6, 2);
     }
     page.rect(0, 30, 460, 1, "[1,1,1]", 0.6, 2);
     page.rect(10, 9, 4, 14, "[0.6,0.35,1.0]", 1.0, 4);
@@ -285,6 +346,7 @@ fn window(title: &str) -> Page {
 /// Menu à cartes : catégories en haut, pages de six, actions à gauche.
 fn menu_page(s: &State) {
     let mut page = window("IDROX CLIENT");
+    decorate(&mut page);
     let (category, number) = ((s.tab / 10) % CATEGORIES.len(), s.tab % 10);
     for (c, (name, _)) in CATEGORIES.iter().enumerate() {
         let alpha = if c == category { 0.45 } else { 0.14 };
@@ -296,42 +358,47 @@ fn menu_page(s: &State) {
     let mut bindings = Vec::new();
     for (slot, &i) in list.iter().skip(number * 6).take(6).enumerate() {
         let x = 110 + (slot as i32 % 3) * 116;
-        let y = 62 + (slot as i32 / 3) * 100;
+        let y = 60 + (slot as i32 / 3) * 79;
         let on = s.on[i];
-        page.rect(x, y, 111, 95, "[0.6,0.45,1]", 0.14, 2);
+        page.rect(x, y, 111, 75, "[0.6,0.45,1]", 0.14, 2);
         page.items.push(format!(
-            r##"{{"ic{i}":{{"type":"custom","renderer":"inventory_item_renderer","size":[24,24],"offset":[{},{}],"anchor_from":"top_left","anchor_to":"top_left","layer":5,"bindings":[{{"binding_name":"#i{i}","binding_name_override":"#item_renderer_data"}}]}}}}"##,
-            x + 43,
-            y + 6
+            r##"{{"ic{i}":{{"type":"custom","renderer":"inventory_item_renderer","size":[18,18],"offset":[{},{}],"anchor_from":"top_left","anchor_to":"top_left","layer":5,"bindings":[{{"binding_name":"#i{i}","binding_name_override":"#item_renderer_data"}}]}}}}"##,
+            x + 46,
+            y + 3
         ));
         bindings.push(format!(r##""#i{i}":{{"item":{{"identifier":"minecraft:{}","metadata":0}}}}"##, ICONS[i]));
-        page.label(x + 6, y + 36, NAMES[i]);
-        page.text_button(&format!("set-{i}"), x + 5, y + 48, 101, "Options", 0.14);
+        page.label(x + 6, y + 24, NAMES[i]);
+        page.click(&format!("set-{i}"), x + 5, y + 36, 101, 17, &[
+            rect("bg", 0, 0, 101, 17, "[1,1,1]", 0.14, 3),
+            centered("t", 4, "Options"),
+        ]);
         let (text, color) = if on { ("Active", "[0.55,0.3,0.95]") } else { ("Desactive", "[0.3,0.27,0.38]") };
-        page.click(&format!("on-{i}"), x + 5, y + 71, 101, 19, &[
-            rect("bg", 0, 0, 101, 19, color, 1.0, 3),
-            centered("t", 6, text),
+        page.click(&format!("on-{i}"), x + 5, y + 55, 101, 17, &[
+            rect("bg", 0, 0, 101, 17, color, 1.0, 3),
+            centered("t", 4, text),
         ]);
     }
-    page.text_button("editor", 8, 62, 94, "Placer le HUD", 0.3);
-    page.text_button("reset-all", 8, 86, 94, "Reinitialiser", 0.14);
-    page.label(12, 120, "Menu : L");
-    page.label(12, 134, &format!("Zoom : {}", ZOOM_KEYS[s.style[ZOOM].color].1));
+    page.text_button("editor", 8, 36, 94, "Placer le HUD", 0.3);
+    page.text_button("reset-all", 8, 59, 94, "Reinitialiser", 0.14);
+    let current = s.style[HOTBAR].color % THEMES.len();
+    let next = (current + 1) % THEMES.len();
+    page.label(12, 88, "Theme (clic)");
+    page.text_button(&format!("theme-{next}"), 8, 102, 94, THEMES[current].name, 0.3);
     if number > 0 {
-        page.text_button("pg-0", 8, 232, 44, "<", 0.2);
+        page.text_button("pg-0", 8, 188, 30, "<", 0.2);
     }
     if number + 1 < pages {
-        page.text_button("pg-1", 58, 232, 44, ">", 0.2);
+        page.text_button("pg-1", 72, 188, 30, ">", 0.2);
     }
-    page.label(12, 218, &format!("Page {}/{pages}", number + 1));
-    page.publish_with(Some((460, 262)), &bindings);
+    page.label(45, 194, &format!("{}/{pages}", number + 1));
+    page.publish_with(Some((460, 220)), &bindings);
 }
 
 /// Page de réglages d'un module.
 fn settings_page(s: &State, i: usize) {
     let style = s.style[i];
     let mut page = window(&format!("Réglages : {}", NAMES[i]));
-    if ![BEAU, ZOOM, SPRINT, FULLBRIGHT, ARMURE, HOTBAR].contains(&i) {
+    if ![BEAU, ZOOM, SPRINT, FULLBRIGHT, ARMURE].contains(&i) {
         page.label(16, 44, &format!("Couleur : {}", PALETTE[style.color].0));
         for c in 0..PALETTE.len() {
             let x = 16 + c as i32 * 34;
@@ -361,11 +428,7 @@ fn settings_page(s: &State, i: usize) {
         ZOOM => "Force du zoom",
         _ => "Taille",
     };
-    if i == HOTBAR {
-        page.label(16, 50, &format!("Forme : {}", SHAPES[style.color % 3]));
-        page.text_button("shape", 150, 44, 90, "Changer", 0.2);
-    }
-    if i != SPRINT && i != FULLBRIGHT && i != HOTBAR {
+    if i != SPRINT && i != FULLBRIGHT {
         page.label(16, 100, &format!("{what} : {:.0} %", style.size * 100.0));
         page.text_button("size-down", 150, 94, 30, "-", 0.2);
         page.text_button("size-up", 186, 94, 30, "+", 0.2);
@@ -451,21 +514,6 @@ fn draw_hud(s: &mut State) {
             items.push(rect("ch2", cx, cy - 2 - len, 1, len, &color, 1.0, 6));
             items.push(rect("ch3", cx, cy + 3, 1, len, &color, 1.0, 6));
         }
-        if s.on[HOTBAR] {
-            let shape = [ROND, CARRE, LOSANGE][s.style[HOTBAR].color % 3];
-            let selected = match player_state::read_selected_slot() {
-                Ok(Some(held)) => i32::from(held.slot),
-                _ => -1,
-            };
-            let left = width as i32 / 2 - 90;
-            let top = height as i32 - 21;
-            for slot in 0..9 {
-                let color = if slot == selected { "[1,1,1]" } else { "[0.6,0.4,1]" };
-                for (k, &(x, y, w, h)) in shape.iter().enumerate() {
-                    items.push(rect(&format!("hb{slot}_{k}"), left + slot * 20 + x, top + y, w, h, color, 1.0, 1));
-                }
-            }
-        }
         if s.on[ARMURE] {
             if let Ok(Some(equipment)) = player_state::read_equipment() {
                 let style = s.style[ARMURE];
@@ -550,11 +598,13 @@ fn apply_look(s: &State) {
 }
 
 fn render_view(s: &mut State) {
+    THEME.set(s.style[HOTBAR].color);
     match s.view {
         View::Menu => menu_page(s),
         View::Settings(i) => settings_page(s, i),
         View::Editor => editor_page(s),
     }
+    THEME.set(0);
 }
 
 /// Réagit à un clic sur un bouton. Renvoie vrai si un réglage a changé.
@@ -572,6 +622,10 @@ fn click(s: &mut State, id: &str) -> bool {
         ("tab", Some(3), _) => s.view = View::Editor,
         ("tab", Some(t), _) => s.tab = t,
         ("cat", Some(c), _) => s.tab = c * 10,
+        ("theme", Some(t), _) if t < THEMES.len() => {
+            s.style[HOTBAR].color = t;
+            saved = true;
+        }
         ("pg", Some(d), _) => {
             s.tab = if d == 1 { s.tab + 1 } else { s.tab.saturating_sub(1) };
         }
@@ -597,10 +651,6 @@ fn click(s: &mut State, id: &str) -> bool {
         }
         ("key", _, Some(i)) => {
             s.style[i].color = (s.style[i].color + 1) % ZOOM_KEYS.len();
-            saved = true;
-        }
-        ("shape", _, Some(i)) => {
-            s.style[i].color = (s.style[i].color + 1) % SHAPES.len();
             saved = true;
         }
         ("back", _, Some(i)) => {
@@ -760,57 +810,46 @@ fn draw_cosmetics(s: &State) {
     let _ = render::draw_lines(&lines);
 }
 
-/// Cube unité parcouru d'un seul trait, réutilisé pour toutes les hitbox.
-fn cube_geometry() -> Option<Handle> {
-    const PATH: [(u8, u8, u8); 16] = [
-        (0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1), (0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0),
-        (1, 1, 0), (1, 1, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1), (0, 0, 1), (0, 1, 1), (0, 1, 0),
-    ];
-    let vertices = PATH
-        .iter()
-        .map(|&(x, y, z)| Vertex {
-            position: (f32::from(x), f32::from(y), f32::from(z)),
-            color: (1.0, 1.0, 1.0, 1.0),
-            uv: (0.0, 0.0),
-            data: (0.0, 0.0, 0.0, 0.0),
-        })
-        .collect();
-    drawing::create_geometry(&GeometrySpec::Line(Polyline { vertices, closed: false })).ok()
-}
-
-/// Contours testés en profondeur : rien n'est visible à travers les murs.
-fn draw_hitboxes(cube: Handle, style: Style) {
+/// Contours des autres joueurs ; boîte standard si le jeu n'en donne aucune.
+fn draw_hitboxes(style: Style) {
+    let me = match player_state::read_world() {
+        Ok(Some(world)) => Some(world.runtime_id),
+        _ => None,
+    };
     let Ok(actors) = player_state::read_actors_limited(MAX_HITBOXES as u32) else {
         return;
     };
-    let mut draws = Vec::new();
+    let c = PALETTE[style.color].1;
+    let mut lines = Vec::new();
     for actor in actors.iter().map(|observed| &observed.actor) {
-        for b in actor.boxes.iter().take(1) {
-            draws.push(Instance {
-                geometry: cube,
-                material: None,
-                clip: None,
-                params: Vec::new(),
-                anchor: Anchor::World(WorldAnchor {
-                    dimension: actor.dimension,
-                    origin: (f64::from(b.min.0), f64::from(b.min.1), f64::from(b.min.2)),
-                }),
-                transform: Transform {
-                    translation: (0.0, 0.0, 0.0),
-                    rotation: (0.0, 0.0, 0.0, 1.0),
-                    scale: (b.max.0 - b.min.0, b.max.1 - b.min.1, b.max.2 - b.min.2),
-                },
-                tint: (PALETTE[style.color].1[0], PALETTE[style.color].1[1], PALETTE[style.color].1[2], 1.0),
-                depth: Depth::Test,
-                blend: Blend::Premultiplied,
+        if Some(actor.runtime_id) == me {
+            continue;
+        }
+        let (min, max) = match actor.boxes.first() {
+            Some(b) => (b.min, b.max),
+            None if actor.player => {
+                let (x, y, z) = actor.position;
+                ((x - 0.3, y, z - 0.3), (x + 0.3, y + 1.8, z + 0.3))
+            }
+            None => continue,
+        };
+        let p = |x: f32, y: f32, z: f32| Vector3 { x, y, z };
+        let mut add = |points: Vec<Vector3>| {
+            lines.push(Line {
+                points,
                 width: 2.0 * style.size,
-                width_mode: WidthMode::Pixels,
-                join: Join::Miter,
-                cap: Cap::Butt,
+                color: Rgba { r: c[0], g: c[1], b: c[2], a: 1.0 },
+                pattern: LinePattern::Solid,
             });
+        };
+        for y in [min.1, max.1] {
+            add(vec![p(min.0, y, min.2), p(max.0, y, min.2), p(max.0, y, max.2), p(min.0, y, max.2), p(min.0, y, min.2)]);
+        }
+        for (x, z) in [(min.0, min.2), (max.0, min.2), (max.0, max.2), (min.0, max.2)] {
+            add(vec![p(x, min.1, z), p(x, max.1, z)]);
         }
     }
-    let _ = drawing::replace_frame_group("hitbox", &draws);
+    let _ = render::draw_lines(&lines);
 }
 
 struct Idrox;
@@ -832,7 +871,7 @@ impl Guest for Idrox {
             if s.on[FULLBRIGHT] {
                 let _ = environment::set_fullbright(true);
             }
-            menu_page(s);
+            render_view(s);
         });
     }
 
@@ -902,16 +941,20 @@ impl Guest for Idrox {
             }
 
             let mut changed = false;
-            let mut redraw = false;
-            for event in &controls.events {
-                changed |= click(s, &event.id);
-                redraw = true;
-            }
+            // Le menu est reconstruit à l'image qui suit le clic : budget de calcul limité.
+            let mut redraw = DIRTY.replace(false);
             if redraw {
                 s.drag = None;
                 render_view(s);
-                s.hud_timer = 1.0;
-            } else if s.view == View::Editor && controls.panel_open {
+                s.hud_timer = 0.0;
+            }
+            for event in &controls.events {
+                changed |= click(s, &event.id);
+                DIRTY.set(true);
+            }
+            if !redraw && DIRTY.get() {
+                redraw = true;
+            } else if !redraw && s.view == View::Editor && controls.panel_open {
                 drag(s, controls.pointer, pressed("MouseLeft"), held("MouseLeft"));
             }
             if changed {
@@ -940,12 +983,7 @@ impl Guest for Idrox {
             }
 
             if s.on[HITBOX] && !controls.panel_open && !rebuilt {
-                if s.cube.is_none() {
-                    s.cube = cube_geometry();
-                }
-                if let Some(cube) = s.cube {
-                    draw_hitboxes(cube, s.style[HITBOX]);
-                }
+                draw_hitboxes(s.style[HITBOX]);
             }
         });
     }
