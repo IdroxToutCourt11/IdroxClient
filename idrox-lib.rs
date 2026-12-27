@@ -10,11 +10,12 @@ use mod_api::bindings::{
         },
     },
 };
+use mod_api::bindings::cinnabar::extension::{gameplay::Vector3, render::{Line, LinePattern, Rgba}};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
-const COUNT: usize = 14;
-const NAMES: [&str; COUNT] = ["CPS", "FPS", "Ping", "Coords", "Touches", "Heure", "Hitbox", "Fullbright", "Beau", "Zoom C", "Sprint", "Viseur", "Armure", "Hotbar"];
+const COUNT: usize = 17;
+const NAMES: [&str; COUNT] = ["CPS", "FPS", "Ping", "Coords", "Touches", "Heure", "Hitbox", "Fullbright", "Beau", "Zoom C", "Sprint", "Viseur", "Armure", "Hotbar", "Halo", "Couronne", "Trainee"];
 const CPS: usize = 0;
 const FPS: usize = 1;
 const PING: usize = 2;
@@ -32,6 +33,21 @@ const SHAPES: [&str; 3] = ["Rond", "Carre", "Losange"];
 const ROND: &[(i32, i32, i32, i32)] = &[(7, 0, 6, 1), (5, 1, 2, 1), (13, 1, 2, 1), (3, 2, 2, 1), (15, 2, 2, 1), (2, 3, 1, 2), (17, 3, 1, 2), (1, 5, 1, 2), (18, 5, 1, 2), (0, 7, 1, 6), (19, 7, 1, 6), (1, 13, 1, 2), (18, 13, 1, 2), (2, 15, 1, 2), (17, 15, 1, 2), (3, 17, 2, 1), (15, 17, 2, 1), (5, 18, 2, 1), (13, 18, 2, 1), (7, 19, 6, 1)];
 const CARRE: &[(i32, i32, i32, i32)] = &[(0, 0, 20, 1), (0, 1, 1, 19), (19, 1, 1, 19), (1, 19, 18, 1)];
 const LOSANGE: &[(i32, i32, i32, i32)] = &[(9, 0, 2, 1), (8, 1, 1, 1), (11, 1, 1, 1), (7, 2, 1, 1), (12, 2, 1, 1), (6, 3, 1, 1), (13, 3, 1, 1), (5, 4, 1, 1), (14, 4, 1, 1), (4, 5, 1, 1), (15, 5, 1, 1), (3, 6, 1, 1), (16, 6, 1, 1), (2, 7, 1, 1), (17, 7, 1, 1), (1, 8, 1, 1), (18, 8, 1, 1), (0, 9, 1, 2), (19, 9, 1, 2), (1, 11, 1, 1), (18, 11, 1, 1), (2, 12, 1, 1), (17, 12, 1, 1), (3, 13, 1, 1), (16, 13, 1, 1), (4, 14, 1, 1), (15, 14, 1, 1), (5, 15, 1, 1), (14, 15, 1, 1), (6, 16, 1, 1), (13, 16, 1, 1), (7, 17, 1, 1), (12, 17, 1, 1), (8, 18, 1, 1), (11, 18, 1, 1), (9, 19, 2, 1)];
+const HALO: usize = 14;
+const CROWN: usize = 15;
+const TRAIL: usize = 16;
+const CATEGORIES: [(&str, &[usize]); 4] = [
+    ("Tout", &[1, 0, 2, 3, 4, 12, 5, 11, 6, 7, 8, 9, 10, 13, 14, 15, 16]),
+    ("Ecran", &[1, 0, 2, 3, 4, 12, 5, 11]),
+    ("Jeu", &[6, 7, 8, 9, 10, 13]),
+    ("Cosmetiques", &[14, 15, 16]),
+];
+const ICONS: [&str; COUNT] = [
+    "iron_sword", "clock", "ender_pearl", "compass", "lever", "clock", "armor_stand", "torch",
+    "painting", "spyglass", "feather", "arrow", "diamond_chestplate", "chest", "glowstone_dust",
+    "golden_helmet", "blaze_powder",
+];
+thread_local!(static PATH: RefCell<VecDeque<(f32, f32, f32)>> = RefCell::new(VecDeque::new()));
 const GRANTS: &str = r#"{"hud":true,"controls":true,"player_state":true,"players":true,"entities":true,"world_draw":true,"fullbright":true,"clock":true,"settings":true,"render":true,"environment":true,"camera":true,"movement":true}"#;
 #[used]
 #[unsafe(link_section = "cinnabar:grants")]
@@ -120,7 +136,7 @@ struct State {
 
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State {
-        on: [true, true, true, false, false, false, false, false, false, false, false, false, false, false],
+        on: [true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false],
         style: std::array::from_fn(default_style),
         view: View::Menu,
         tab: 0,
@@ -203,6 +219,10 @@ impl Page {
 
     /// `frame` : taille de la fenêtre du menu, ou rien pour l'éditeur plein écran.
     fn publish(&self, frame: Option<(i32, i32)>) {
+        self.publish_with(frame, &[]);
+    }
+
+    fn publish_with(&self, frame: Option<(i32, i32)>, bindings: &[String]) {
         let (size, options) = match frame {
             Some((w, h)) => (
                 format!("[{w},{h}]"),
@@ -215,9 +235,10 @@ impl Page {
             self.items.join(",")
         );
         let json = format!(
-            r#"{{{options}"controls":[{}],"surface":{{"screen":"idrox.root","document":"{}"}}}}"#,
+            r#"{{{options}"controls":[{}],"surface":{{"screen":"idrox.root","document":"{}","bindings":{{{}}}}}}}"#,
             self.controls.join(","),
-            escape(&document)
+            escape(&document),
+            bindings.join(",")
         );
         if let Err(error) = panel::set_content(&json) {
             let _ = hud::set_label(&format!("Idrox: menu refusé ({})", short(&error)));
@@ -245,6 +266,10 @@ fn escape(text: &str) -> String {
 fn window(title: &str) -> Page {
     let mut page = Page::default();
     page.rect(0, 0, 460, 220, "[0.08,0.05,0.14]", 0.92, 1);
+    if title == "IDROX CLIENT" {
+        page.rect(0, 220, 460, 42, "[0.08,0.05,0.14]", 0.92, 1);
+        page.rect(106, 36, 1, 220, "[0.6,0.45,1]", 0.6, 2);
+    }
     page.rect(0, 30, 460, 1, "[1,1,1]", 0.6, 2);
     page.rect(10, 9, 4, 14, "[0.6,0.35,1.0]", 1.0, 4);
     page.label(20, 12, title);
@@ -257,36 +282,49 @@ fn window(title: &str) -> Page {
     page
 }
 
-/// Menu violet : interrupteurs à gauche, actions à droite.
+/// Menu à cartes : catégories en haut, pages de six, actions à gauche.
 fn menu_page(s: &State) {
-    let mut page = window("IDROX");
-    page.label(10, 38, "A l'ecran");
-    page.label(10, 138, "En jeu");
-    let screen = [CPS, FPS, PING, COORDS, KEYS, 5, ARMURE, VISEUR];
-    let game = [HITBOX, FULLBRIGHT, BEAU, ZOOM, SPRINT, HOTBAR];
-    for (list, top) in [(&screen[..], 50), (&game[..], 150)] {
-        for (slot, &i) in list.iter().enumerate() {
-            let x = 10 + (slot as i32 % 3) * 108;
-            let y = top + (slot as i32 / 3) * 28;
-            let on = s.on[i];
-            page.rect(x, y, 104, 24, "[0.6,0.45,1]", 0.14, 2);
-            page.label(x + 5, y + 8, NAMES[i]);
-            let track = if on { "[0.55,0.3,0.95]" } else { "[0.3,0.27,0.38]" };
-            let knob = if on { 18 } else { 2 };
-            page.click(&format!("on-{i}"), x + 72, y + 6, 30, 12, &[
-                rect("track", 0, 0, 30, 12, track, 1.0, 4),
-                rect("knob", knob, 2, 10, 8, "[1,1,1]", 1.0, 5),
-            ]);
-            page.text_button(&format!("set-{i}"), x + 58, y + 2, 12, "...", 0.2);
-        }
+    let mut page = window("IDROX CLIENT");
+    let (category, number) = ((s.tab / 10) % CATEGORIES.len(), s.tab % 10);
+    for (c, (name, _)) in CATEGORIES.iter().enumerate() {
+        let alpha = if c == category { 0.45 } else { 0.14 };
+        page.text_button(&format!("cat-{c}"), 110 + c as i32 * 87, 36, 83, name, alpha);
     }
-    page.rect(338, 36, 1, 176, "[0.6,0.45,1]", 0.6, 2);
-    page.label(348, 38, "Reglages");
-    page.text_button("editor", 348, 52, 102, "Placer le HUD", 0.3);
-    page.text_button("reset-all", 348, 78, 102, "Reinitialiser", 0.14);
-    page.label(348, 112, "Menu : L");
-    page.label(348, 126, &format!("Zoom : {}", ZOOM_KEYS[s.style[ZOOM].color].1));
-    page.publish(Some((460, 220)));
+    let list = CATEGORIES[category].1;
+    let pages = list.len().div_ceil(6);
+    let number = number.min(pages - 1);
+    let mut bindings = Vec::new();
+    for (slot, &i) in list.iter().skip(number * 6).take(6).enumerate() {
+        let x = 110 + (slot as i32 % 3) * 116;
+        let y = 62 + (slot as i32 / 3) * 100;
+        let on = s.on[i];
+        page.rect(x, y, 111, 95, "[0.6,0.45,1]", 0.14, 2);
+        page.items.push(format!(
+            r##"{{"ic{i}":{{"type":"custom","renderer":"inventory_item_renderer","size":[24,24],"offset":[{},{}],"anchor_from":"top_left","anchor_to":"top_left","layer":5,"bindings":[{{"binding_name":"#i{i}","binding_name_override":"#item_renderer_data"}}]}}}}"##,
+            x + 43,
+            y + 6
+        ));
+        bindings.push(format!(r##""#i{i}":{{"item":{{"identifier":"minecraft:{}","metadata":0}}}}"##, ICONS[i]));
+        page.label(x + 6, y + 36, NAMES[i]);
+        page.text_button(&format!("set-{i}"), x + 5, y + 48, 101, "Options", 0.14);
+        let (text, color) = if on { ("Active", "[0.55,0.3,0.95]") } else { ("Desactive", "[0.3,0.27,0.38]") };
+        page.click(&format!("on-{i}"), x + 5, y + 71, 101, 19, &[
+            rect("bg", 0, 0, 101, 19, color, 1.0, 3),
+            centered("t", 6, text),
+        ]);
+    }
+    page.text_button("editor", 8, 62, 94, "Placer le HUD", 0.3);
+    page.text_button("reset-all", 8, 86, 94, "Reinitialiser", 0.14);
+    page.label(12, 120, "Menu : L");
+    page.label(12, 134, &format!("Zoom : {}", ZOOM_KEYS[s.style[ZOOM].color].1));
+    if number > 0 {
+        page.text_button("pg-0", 8, 232, 44, "<", 0.2);
+    }
+    if number + 1 < pages {
+        page.text_button("pg-1", 58, 232, 44, ">", 0.2);
+    }
+    page.label(12, 218, &format!("Page {}/{pages}", number + 1));
+    page.publish_with(Some((460, 262)), &bindings);
 }
 
 /// Page de réglages d'un module.
@@ -533,6 +571,10 @@ fn click(s: &mut State, id: &str) -> bool {
     match (name, number, current) {
         ("tab", Some(3), _) => s.view = View::Editor,
         ("tab", Some(t), _) => s.tab = t,
+        ("cat", Some(c), _) => s.tab = c * 10,
+        ("pg", Some(d), _) => {
+            s.tab = if d == 1 { s.tab + 1 } else { s.tab.saturating_sub(1) };
+        }
         ("on", Some(i), _) if i < COUNT => {
             s.on[i] = !s.on[i];
             if i == FULLBRIGHT {
@@ -665,6 +707,57 @@ fn cps(clicks: &mut VecDeque<f32>, now: f32) -> usize {
         clicks.pop_front();
     }
     clicks.len()
+}
+
+/// Cosmétiques dessinés autour de soi : visibles seulement par toi, en vue à la 3e personne.
+fn draw_cosmetics(s: &State) {
+    if !(s.on[HALO] || s.on[CROWN] || s.on[TRAIL]) {
+        return;
+    }
+    let Ok(Some(world)) = player_state::read_world() else { return };
+    let (x, y, z) = world.position;
+    let line = |i: usize, points: Vec<Vector3>| {
+        let c = PALETTE[s.style[i].color].1;
+        Line {
+            points,
+            width: 2.0 * s.style[i].size,
+            color: Rgba { r: c[0], g: c[1], b: c[2], a: 1.0 },
+            pattern: LinePattern::Solid,
+        }
+    };
+    let ring = |radius: f32, height: f32, spike: f32| -> Vec<Vector3> {
+        (0..=16)
+            .map(|k| {
+                let a = k as f32 * std::f32::consts::TAU / 16.0;
+                let up = if k % 2 == 1 { spike } else { 0.0 };
+                Vector3 { x: x + radius * a.cos(), y: y + height + up, z: z + radius * a.sin() }
+            })
+            .collect()
+    };
+    let mut lines = Vec::new();
+    if s.on[HALO] {
+        lines.push(line(HALO, ring(0.35, 2.25, 0.0)));
+    }
+    if s.on[CROWN] {
+        lines.push(line(CROWN, ring(0.28, 1.88, 0.0)));
+        lines.push(line(CROWN, ring(0.28, 1.95, 0.15)));
+    }
+    if s.on[TRAIL] {
+        PATH.with(|path| {
+            let mut path = path.borrow_mut();
+            if path.back().is_none_or(|&(a, b, c)| (a - x).abs() + (b - y).abs() + (c - z).abs() > 0.25) {
+                path.push_back((x, y, z));
+            }
+            while path.len() > 24 {
+                path.pop_front();
+            }
+            if path.len() > 1 {
+                let points = path.iter().map(|&(a, b, c)| Vector3 { x: a, y: b + 0.4, z: c }).collect();
+                lines.push(line(TRAIL, points));
+            }
+        });
+    }
+    let _ = render::draw_lines(&lines);
 }
 
 /// Cube unité parcouru d'un seul trait, réutilisé pour toutes les hitbox.
@@ -840,6 +933,10 @@ impl Guest for Idrox {
             if s.hud_timer >= 0.1 && !redraw && !rebuilt {
                 s.hud_timer = 0.0;
                 draw_hud(s);
+            }
+
+            if !rebuilt {
+                draw_cosmetics(s);
             }
 
             if s.on[HITBOX] && !controls.panel_open && !rebuilt {
