@@ -10,11 +10,12 @@ use mod_api::bindings::{
         },
     },
 };
+use mod_api::bindings::cinnabar::extension::{gameplay::Vector3, render::{Line, LinePattern, Rgba}};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
-const COUNT: usize = 14;
-const NAMES: [&str; COUNT] = ["CPS", "FPS", "Ping", "Coords", "Touches", "Heure", "Hitbox", "Fullbright", "Beau", "Zoom C", "Sprint", "Viseur", "Armure", "Hotbar"];
+const COUNT: usize = 17;
+const NAMES: [&str; COUNT] = ["CPS", "FPS", "Ping", "Coords", "Touches", "Heure", "Hitbox", "Fullbright", "Beau", "Zoom C", "Sprint", "Viseur", "Armure", "Hotbar", "Halo", "Chapeau", "Trainee"];
 const CPS: usize = 0;
 const FPS: usize = 1;
 const PING: usize = 2;
@@ -28,10 +29,91 @@ const SPRINT: usize = 10;
 const VISEUR: usize = 11;
 const ARMURE: usize = 12;
 const HOTBAR: usize = 13;
-const SHAPES: [&str; 3] = ["Rond", "Carre", "Losange"];
-const ROND: &[(i32, i32, i32, i32)] = &[(7, 0, 6, 1), (5, 1, 2, 1), (13, 1, 2, 1), (3, 2, 2, 1), (15, 2, 2, 1), (2, 3, 1, 2), (17, 3, 1, 2), (1, 5, 1, 2), (18, 5, 1, 2), (0, 7, 1, 6), (19, 7, 1, 6), (1, 13, 1, 2), (18, 13, 1, 2), (2, 15, 1, 2), (17, 15, 1, 2), (3, 17, 2, 1), (15, 17, 2, 1), (5, 18, 2, 1), (13, 18, 2, 1), (7, 19, 6, 1)];
-const CARRE: &[(i32, i32, i32, i32)] = &[(0, 0, 20, 1), (0, 1, 1, 19), (19, 1, 1, 19), (1, 19, 18, 1)];
-const LOSANGE: &[(i32, i32, i32, i32)] = &[(9, 0, 2, 1), (8, 1, 1, 1), (11, 1, 1, 1), (7, 2, 1, 1), (12, 2, 1, 1), (6, 3, 1, 1), (13, 3, 1, 1), (5, 4, 1, 1), (14, 4, 1, 1), (4, 5, 1, 1), (15, 5, 1, 1), (3, 6, 1, 1), (16, 6, 1, 1), (2, 7, 1, 1), (17, 7, 1, 1), (1, 8, 1, 1), (18, 8, 1, 1), (0, 9, 1, 2), (19, 9, 1, 2), (1, 11, 1, 1), (18, 11, 1, 1), (2, 12, 1, 1), (17, 12, 1, 1), (3, 13, 1, 1), (16, 13, 1, 1), (4, 14, 1, 1), (15, 14, 1, 1), (5, 15, 1, 1), (14, 15, 1, 1), (6, 16, 1, 1), (13, 16, 1, 1), (7, 17, 1, 1), (12, 17, 1, 1), (8, 18, 1, 1), (11, 18, 1, 1), (9, 19, 2, 1)];
+const HALO: usize = 14;
+const CROWN: usize = 15;
+const TRAIL: usize = 16;
+const CATEGORIES: [(&str, &[usize]); 5] = [
+    ("Tout", &[1, 0, 2, 3, 4, 12, 5, 11, 6, 7, 8, 9, 10, 14, 15, 16]),
+    ("Ecran", &[1, 0, 2, 3, 4, 12, 5, 11]),
+    ("Jeu", &[6, 7, 8, 9, 10]),
+    ("Cosmetiques", &[14, 15, 16]),
+    ("Viseur", &[11]),
+];
+const ICONS: [&str; COUNT] = [
+    "iron_sword", "clock", "ender_pearl", "compass", "lever", "clock", "armor_stand", "torch",
+    "painting", "spyglass", "feather", "arrow", "diamond_chestplate", "chest", "glowstone_dust",
+    "golden_helmet", "blaze_powder",
+];
+thread_local!(static PATH: RefCell<VecDeque<(f32, f32, f32)>> = RefCell::new(VecDeque::new()));
+/// Thème : nom, fond, cartes, accent, éteint, texte.
+struct Theme {
+    name: &'static str,
+    bg: &'static str,
+    card: &'static str,
+    accent: &'static str,
+    off: &'static str,
+    text: &'static str,
+}
+const fn theme(name: &'static str, bg: &'static str, card: &'static str, accent: &'static str, off: &'static str, text: &'static str) -> Theme {
+    Theme { name, bg, card, accent, off, text }
+}
+const THEMES: [Theme; 6] = [
+    theme("Violet", "[0.08,0.05,0.14]", "[0.6,0.45,1]", "[0.55,0.3,0.95]", "[0.3,0.27,0.38]", "[1,1,1]"),
+    theme("Rose", "[0.24,0.05,0.14]", "[1,0.5,0.75]", "[0.93,0.28,0.6]", "[0.42,0.2,0.3]", "[1,1,1]"),
+    theme("Fleurs", "[0.05,0.17,0.1]", "[0.7,0.95,0.6]", "[0.85,0.35,0.55]", "[0.22,0.34,0.25]", "[1,1,1]"),
+    theme("Galaxie", "[0.02,0.02,0.09]", "[0.35,0.5,1]", "[0.3,0.25,0.8]", "[0.16,0.17,0.3]", "[1,1,1]"),
+    theme("Dessin", "[0.98,0.97,0.92]", "[0.45,0.3,0.75]", "[0.76,0.68,0.98]", "[0.82,0.8,0.76]", "[0.12,0.08,0.2]"),
+    theme("Bleu", "[0.03,0.08,0.22]", "[0.35,0.65,1]", "[0.15,0.45,0.95]", "[0.2,0.28,0.45]", "[1,1,1]"),
+];
+thread_local!(static THEME: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+/// Couleur du menu selon le thème ; le HUD (hors menu) garde ses couleurs.
+fn tint(color: &str) -> &str {
+    let index = THEME.get();
+    if index == 0 || index >= THEMES.len() {
+        return color;
+    }
+    let t = &THEMES[index];
+    match color {
+        "[0.08,0.05,0.14]" => t.bg,
+        "[0.6,0.45,1]" => t.card,
+        "[0.55,0.3,0.95]" | "[0.6,0.35,1.0]" => t.accent,
+        "[0.3,0.27,0.38]" => t.off,
+        "[1,1,1]" if t.name == "Dessin" => "[0.35,0.2,0.65]",
+        other => other,
+    }
+}
+
+fn ink() -> &'static str {
+    THEMES.get(THEME.get()).map_or("[1,1,1]", |t| t.text)
+}
+
+/// Petits dessins du thème, derrière les cartes.
+fn decorate(page: &mut Page) {
+    // Peu d'éléments : le budget de calcul d'un mod est limité.
+    match THEMES[THEME.get() % THEMES.len()].name {
+        "Fleurs" => {
+            page.rect(50, 150, 5, 15, "[1,0.6,0.8]", 1.0, 2);
+            page.rect(45, 155, 15, 5, "[1,0.6,0.8]", 1.0, 2);
+        }
+        "Galaxie" => {
+            page.rect(30, 150, 2, 2, "[1,0.95,1]", 1.0, 2);
+            page.rect(72, 168, 2, 2, "[1,0.95,1]", 1.0, 2);
+        }
+        "Dessin" => {
+            page.rect(3, 2, 450, 2, "[0.35,0.2,0.65]", 0.8, 2);
+            page.rect(6, 217, 449, 2, "[0.35,0.2,0.65]", 0.8, 2);
+        }
+        _ => {}
+    }
+}
+thread_local!(static DIRTY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+const HATS: [&str; 5] = ["Couronne", "Haut-de-forme", "Sorcier", "Noel", "Paille"];
+const TRAILS: [&str; 5] = ["Ruban", "Arc-en-ciel", "Helice", "Etoiles", "Flammes"];
+const SIGHTS: [&str; 11] = [
+    "Croix", "Point", "Croix + point", "Carre", "Losange", "En T",
+    "Cercle + croix", "Lunette", "Cercle + point", "Cible", "Cercle",
+];
 const GRANTS: &str = r#"{"hud":true,"controls":true,"player_state":true,"players":true,"entities":true,"world_draw":true,"fullbright":true,"clock":true,"settings":true,"render":true,"environment":true,"camera":true,"movement":true}"#;
 #[used]
 #[unsafe(link_section = "cinnabar:grants")]
@@ -60,7 +142,7 @@ const BEAU_SHADER: &str = "fn effect(uv: vec2<f32>) -> vec3<f32> {
 /// Les modules avant cet indice sont du HUD, les suivants sont visuels.
 const FIRST_VISUAL: usize = HITBOX;
 const TABS: [&str; 4] = ["Tous", "HUD", "Visuel", "Config"];
-const PALETTE: [(&str, [f32; 3]); 8] = [
+const PALETTE: [(&str, [f32; 3]); 9] = [
     ("Blanc", [1.0, 1.0, 1.0]),
     ("Rouge", [1.0, 0.25, 0.25]),
     ("Orange", [1.0, 0.6, 0.1]),
@@ -69,6 +151,7 @@ const PALETTE: [(&str, [f32; 3]); 8] = [
     ("Cyan", [0.2, 0.9, 1.0]),
     ("Bleu", [0.35, 0.55, 1.0]),
     ("Violet", [0.75, 0.4, 1.0]),
+    ("Rose", [1.0, 0.35, 0.9]),
 ];
 /// Touches de zoom au choix ; l'indice est rangé dans le champ couleur.
 const ZOOM_KEYS: [(&str, &str); 8] = [
@@ -120,7 +203,7 @@ struct State {
 
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State {
-        on: [true, true, true, false, false, false, false, false, false, false, false, false, false, false],
+        on: [true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false],
         style: std::array::from_fn(default_style),
         view: View::Menu,
         tab: 0,
@@ -141,6 +224,7 @@ thread_local! {
 
 /// Un rectangle de couleur placé depuis le coin haut gauche de son parent.
 fn rect(name: &str, x: i32, y: i32, w: i32, h: i32, color: &str, alpha: f32, layer: i32) -> String {
+    let color = tint(color);
     format!(
         r#"{{"{name}":{{"type":"image","texture":"textures/ui/White","color":{color},"alpha":{alpha},"size":[{w},{h}],"offset":[{x},{y}],"anchor_from":"top_left","anchor_to":"top_left","layer":{layer}}}}}"#
     )
@@ -148,14 +232,16 @@ fn rect(name: &str, x: i32, y: i32, w: i32, h: i32, color: &str, alpha: f32, lay
 
 fn label(name: &str, x: i32, y: i32, text: &str) -> String {
     format!(
-        r#"{{"{name}":{{"type":"label","text":"{text}","color":[1,1,1],"offset":[{x},{y}],"anchor_from":"top_left","anchor_to":"top_left","layer":5}}}}"#
+        r#"{{"{name}":{{"type":"label","text":"{text}","color":{},"offset":[{x},{y}],"anchor_from":"top_left","anchor_to":"top_left","layer":5}}}}"#,
+        ink()
     )
 }
 
 /// Texte centré horizontalement dans sa carte.
 fn centered(name: &str, y: i32, text: &str) -> String {
     format!(
-        r#"{{"{name}":{{"type":"label","text":"{text}","color":[1,1,1],"offset":[0,{y}],"anchor_from":"top_middle","anchor_to":"top_middle","layer":5}}}}"#
+        r#"{{"{name}":{{"type":"label","text":"{text}","color":{},"offset":[0,{y}],"anchor_from":"top_middle","anchor_to":"top_middle","layer":5}}}}"#,
+        ink()
     )
 }
 
@@ -203,6 +289,10 @@ impl Page {
 
     /// `frame` : taille de la fenêtre du menu, ou rien pour l'éditeur plein écran.
     fn publish(&self, frame: Option<(i32, i32)>) {
+        self.publish_with(frame, &[]);
+    }
+
+    fn publish_with(&self, frame: Option<(i32, i32)>, bindings: &[String]) {
         let (size, options) = match frame {
             Some((w, h)) => (
                 format!("[{w},{h}]"),
@@ -215,9 +305,10 @@ impl Page {
             self.items.join(",")
         );
         let json = format!(
-            r#"{{{options}"controls":[{}],"surface":{{"screen":"idrox.root","document":"{}"}}}}"#,
+            r#"{{{options}"controls":[{}],"surface":{{"screen":"idrox.root","document":"{}","bindings":{{{}}}}}}}"#,
             self.controls.join(","),
-            escape(&document)
+            escape(&document),
+            bindings.join(",")
         );
         if let Err(error) = panel::set_content(&json) {
             let _ = hud::set_label(&format!("Idrox: menu refusé ({})", short(&error)));
@@ -245,6 +336,9 @@ fn escape(text: &str) -> String {
 fn window(title: &str) -> Page {
     let mut page = Page::default();
     page.rect(0, 0, 460, 220, "[0.08,0.05,0.14]", 0.92, 1);
+    if title == "IDROX CLIENT" {
+        page.rect(106, 36, 1, 178, "[0.6,0.45,1]", 0.6, 2);
+    }
     page.rect(0, 30, 460, 1, "[1,1,1]", 0.6, 2);
     page.rect(10, 9, 4, 14, "[0.6,0.35,1.0]", 1.0, 4);
     page.label(20, 12, title);
@@ -257,43 +351,108 @@ fn window(title: &str) -> Page {
     page
 }
 
-/// Menu violet : interrupteurs à gauche, actions à droite.
-fn menu_page(s: &State) {
-    let mut page = window("IDROX");
-    page.label(10, 38, "A l'ecran");
-    page.label(10, 138, "En jeu");
-    let screen = [CPS, FPS, PING, COORDS, KEYS, 5, ARMURE, VISEUR];
-    let game = [HITBOX, FULLBRIGHT, BEAU, ZOOM, SPRINT, HOTBAR];
-    for (list, top) in [(&screen[..], 50), (&game[..], 150)] {
-        for (slot, &i) in list.iter().enumerate() {
-            let x = 10 + (slot as i32 % 3) * 108;
-            let y = top + (slot as i32 / 3) * 28;
-            let on = s.on[i];
-            page.rect(x, y, 104, 24, "[0.6,0.45,1]", 0.14, 2);
-            page.label(x + 5, y + 8, NAMES[i]);
-            let track = if on { "[0.55,0.3,0.95]" } else { "[0.3,0.27,0.38]" };
-            let knob = if on { 18 } else { 2 };
-            page.click(&format!("on-{i}"), x + 72, y + 6, 30, 12, &[
-                rect("track", 0, 0, 30, 12, track, 1.0, 4),
-                rect("knob", knob, 2, 10, 8, "[1,1,1]", 1.0, 5),
-            ]);
-            page.text_button(&format!("set-{i}"), x + 58, y + 2, 12, "...", 0.2);
+/// Catégorie Viseur : modèles, épaisseur, taille et couleur.
+fn sight_page(page: &mut Page, s: &State) {
+    let style = s.style[VISEUR];
+    let kind = style.x as usize % SIGHTS.len();
+    // Peu de boutons : le budget de calcul d'un mod est limité.
+    let count = SIGHTS.len();
+    page.text_button(&format!("sight-{}", (kind + count - 1) % count), 112, 62, 30, "<", 0.3);
+    page.label(160, 68, &format!("Modele {}/{count} : {}", kind + 1, SIGHTS[kind]));
+    page.text_button(&format!("sight-{}", (kind + 1) % count), 413, 62, 30, ">", 0.3);
+    page.label(112, 100, &format!("Epaisseur : {}", style.y as usize % 4 + 1));
+    page.text_button("thick-0", 240, 94, 30, "-", 0.2);
+    page.text_button("thick-1", 276, 94, 30, "+", 0.2);
+    page.label(112, 128, &format!("Taille : {:.0}%", style.size * 100.0));
+    page.text_button("vsize-0", 240, 122, 30, "-", 0.2);
+    page.text_button("vsize-1", 276, 122, 30, "+", 0.2);
+    page.label(112, 156, &format!("Couleur : {}", PALETTE[style.color].0));
+    page.text_button(&format!("vcol-{}", (style.color + 1) % PALETTE.len()), 240, 150, 100, "Changer", 0.2);
+    let text = if s.on[VISEUR] { "Viseur : Active" } else { "Viseur : Desactive" };
+    let color = if s.on[VISEUR] { "[0.55,0.3,0.95]" } else { "[0.3,0.27,0.38]" };
+    page.click("on-11", 112, 189, 331, 20, &[
+        rect("bg", 0, 0, 331, 20, color, 1.0, 3),
+        centered("t", 6, text),
+    ]);
+}
+
+/// Anneau centré en peu de barres (budget de calcul limité) : 4 côtés et 2 carrés par coin.
+fn ring_bars(bars: &mut Vec<(i32, i32, i32, i32)>, radius: i32, thick: i32) {
+    let flat = (radius * 2 / 5).max(1);
+    let (side, far) = (flat * 2 + 1, radius - thick + 1);
+    bars.extend([(-flat, -radius, side, thick), (-flat, far, side, thick), (-radius, -flat, thick, side), (far, -flat, thick, side)]);
+    let size = thick.max((radius - flat) / 3 + 1);
+    for k in 1..3 {
+        let x = flat + (radius - size + 1 - flat) * k / 3;
+        let y = radius - size + 1 - (radius - flat) * (k - 1) / 3 - (radius - flat) / 3 + (size - 1) / 2;
+        let y = y.min(radius - size + 1);
+        for (sx, sy) in [(1, 1), (-1, 1), (1, -1), (-1, -1)] {
+            let left = if sx > 0 { x } else { -x - size + 1 };
+            let top = if sy > 0 { y } else { -y - size + 1 };
+            bars.push((left, top, size, size));
         }
     }
-    page.rect(338, 36, 1, 176, "[0.6,0.45,1]", 0.6, 2);
-    page.label(348, 38, "Reglages");
-    page.text_button("editor", 348, 52, 102, "Placer le HUD", 0.3);
-    page.text_button("reset-all", 348, 78, 102, "Reinitialiser", 0.14);
-    page.label(348, 112, "Menu : L");
-    page.label(348, 126, &format!("Zoom : {}", ZOOM_KEYS[s.style[ZOOM].color].1));
-    page.publish(Some((460, 220)));
+}
+
+/// Menu à cartes : catégories en haut, pages de six, actions à gauche.
+fn menu_page(s: &State) {
+    let mut page = window("IDROX CLIENT");
+    decorate(&mut page);
+    let (category, number) = ((s.tab / 10) % CATEGORIES.len(), s.tab % 10);
+    for (c, (name, _)) in CATEGORIES.iter().enumerate() {
+        let alpha = if c == category { 0.45 } else { 0.14 };
+        page.text_button(&format!("cat-{c}"), 110 + c as i32 * 69, 36, 66, name, alpha);
+    }
+    if category == 4 {
+        sight_page(&mut page, s);
+    }
+    let list: &[usize] = if category == 4 { &[] } else { CATEGORIES[category].1 };
+    let pages = list.len().div_ceil(6).max(1);
+    let number = number.min(pages - 1);
+    let mut bindings = Vec::new();
+    for (slot, &i) in list.iter().skip(number * 6).take(6).enumerate() {
+        let x = 110 + (slot as i32 % 3) * 116;
+        let y = 60 + (slot as i32 / 3) * 79;
+        let on = s.on[i];
+        page.rect(x, y, 111, 75, "[0.6,0.45,1]", 0.14, 2);
+        page.items.push(format!(
+            r##"{{"ic{i}":{{"type":"custom","renderer":"inventory_item_renderer","size":[18,18],"offset":[{},{}],"anchor_from":"top_left","anchor_to":"top_left","layer":5,"bindings":[{{"binding_name":"#i{i}","binding_name_override":"#item_renderer_data"}}]}}}}"##,
+            x + 46,
+            y + 3
+        ));
+        bindings.push(format!(r##""#i{i}":{{"item":{{"identifier":"minecraft:{}","metadata":0}}}}"##, ICONS[i]));
+        page.label(x + 6, y + 24, NAMES[i]);
+        page.click(&format!("set-{i}"), x + 5, y + 36, 101, 17, &[
+            rect("bg", 0, 0, 101, 17, "[1,1,1]", 0.14, 3),
+            centered("t", 4, "Options"),
+        ]);
+        let (text, color) = if on { ("Active", "[0.55,0.3,0.95]") } else { ("Desactive", "[0.3,0.27,0.38]") };
+        page.click(&format!("on-{i}"), x + 5, y + 55, 101, 17, &[
+            rect("bg", 0, 0, 101, 17, color, 1.0, 3),
+            centered("t", 4, text),
+        ]);
+    }
+    page.text_button("editor", 8, 36, 94, "Placer le HUD", 0.3);
+    page.text_button("reset-all", 8, 59, 94, "Reinitialiser", 0.14);
+    let current = s.style[HOTBAR].color % THEMES.len();
+    let next = (current + 1) % THEMES.len();
+    page.label(12, 88, "Theme (clic)");
+    page.text_button(&format!("theme-{next}"), 8, 102, 94, THEMES[current].name, 0.3);
+    if number > 0 {
+        page.text_button("pg-0", 8, 188, 30, "<", 0.2);
+    }
+    if number + 1 < pages {
+        page.text_button("pg-1", 72, 188, 30, ">", 0.2);
+    }
+    page.label(45, 194, &format!("{}/{pages}", number + 1));
+    page.publish_with(Some((460, 220)), &bindings);
 }
 
 /// Page de réglages d'un module.
 fn settings_page(s: &State, i: usize) {
     let style = s.style[i];
     let mut page = window(&format!("Réglages : {}", NAMES[i]));
-    if ![BEAU, ZOOM, SPRINT, FULLBRIGHT, ARMURE, HOTBAR].contains(&i) {
+    if ![BEAU, ZOOM, SPRINT, FULLBRIGHT, ARMURE].contains(&i) {
         page.label(16, 44, &format!("Couleur : {}", PALETTE[style.color].0));
         for c in 0..PALETTE.len() {
             let x = 16 + c as i32 * 34;
@@ -313,6 +472,15 @@ fn settings_page(s: &State, i: usize) {
     if i == FULLBRIGHT {
         page.label(16, 60, "Activer ou couper : aucun autre reglage.");
     }
+    if i == CROWN || i == TRAIL || i == VISEUR {
+        let list: &[&str] = match i {
+            CROWN => &HATS,
+            TRAIL => &TRAILS,
+            _ => &SIGHTS,
+        };
+        page.label(16, 130, &format!("Modele : {}", list[s.style[i].x as usize % list.len()]));
+        page.text_button("model", 150, 124, 90, "Suivant", 0.3);
+    }
     if i == ARMURE {
         let text = if style.back { "Position : gauche" } else { "Position : droite" };
         page.text_button("back", 16, 60, 140, text, 0.2);
@@ -323,11 +491,7 @@ fn settings_page(s: &State, i: usize) {
         ZOOM => "Force du zoom",
         _ => "Taille",
     };
-    if i == HOTBAR {
-        page.label(16, 50, &format!("Forme : {}", SHAPES[style.color % 3]));
-        page.text_button("shape", 150, 44, 90, "Changer", 0.2);
-    }
-    if i != SPRINT && i != FULLBRIGHT && i != HOTBAR {
+    if i != SPRINT && i != FULLBRIGHT {
         page.label(16, 100, &format!("{what} : {:.0} %", style.size * 100.0));
         page.text_button("size-down", 150, 94, 30, "-", 0.2);
         page.text_button("size-up", 186, 94, 30, "+", 0.2);
@@ -408,24 +572,86 @@ fn draw_hud(s: &mut State) {
             let style = s.style[VISEUR];
             let color = rgb(style.color);
             let len = (4.0 * style.size).round() as i32;
-            items.push(rect("ch0", cx - 2 - len, cy, len, 1, &color, 1.0, 6));
-            items.push(rect("ch1", cx + 3, cy, len, 1, &color, 1.0, 6));
-            items.push(rect("ch2", cx, cy - 2 - len, 1, len, &color, 1.0, 6));
-            items.push(rect("ch3", cx, cy + 3, 1, len, &color, 1.0, 6));
-        }
-        if s.on[HOTBAR] {
-            let shape = [ROND, CARRE, LOSANGE][s.style[HOTBAR].color % 3];
-            let selected = match player_state::read_selected_slot() {
-                Ok(Some(held)) => i32::from(held.slot),
-                _ => -1,
+            let kind = style.x as usize % SIGHTS.len();
+            // Barres (x, y, largeur, hauteur) autour du centre.
+            let t = (style.y as usize % 4) as i32 + 1;
+            let half = t / 2;
+            let radius = (7.0 * style.size).round().clamp(4.0, 16.0) as i32;
+            let cross = |bars: &mut Vec<(i32, i32, i32, i32)>, gap: i32, arm: i32| {
+                bars.push((-gap - arm, -half, arm, t));
+                bars.push((gap + 1, -half, arm, t));
+                bars.push((-half, -gap - arm, t, arm));
+                bars.push((-half, gap + 1, t, arm));
             };
-            let left = width as i32 / 2 - 90;
-            let top = height as i32 - 21;
-            for slot in 0..9 {
-                let color = if slot == selected { "[1,1,1]" } else { "[0.6,0.4,1]" };
-                for (k, &(x, y, w, h)) in shape.iter().enumerate() {
-                    items.push(rect(&format!("hb{slot}_{k}"), left + slot * 20 + x, top + y, w, h, color, 1.0, 1));
+            let mut bars: Vec<(i32, i32, i32, i32)> = Vec::new();
+            match kind {
+                1 => bars.push((-t, -t, t * 2 + 1, t * 2 + 1)),
+                3 => {
+                    let side = len * 2 + 1;
+                    bars.extend([(-len, -len, side, t), (-len, len - t + 1, side, t), (-len, -len, t, side), (len - t + 1, -len, t, side)]);
                 }
+                4 => {
+                    let step = ((len + 3) / 4).max(1);
+                    let dot = t.max(step);
+                    for k in (0..len).step_by(step as usize) {
+                        bars.extend([(k, k - len, dot, dot), (len - k, k, dot, dot), (-k, len - k, dot, dot), (k - len, -k, dot, dot)]);
+                    }
+                }
+                6 => {
+                    ring_bars(&mut bars, radius, t);
+                    bars.push((-2 - half, -half, 5 + t - 1, t));
+                    bars.push((-half, -2 - half, t, 5 + t - 1));
+                }
+                7 => {
+                    ring_bars(&mut bars, radius, t);
+                    bars.extend([(-radius, 0, radius * 2 + 1, 1), (0, -radius, 1, radius * 2 + 1)]);
+                    let block = radius / 2;
+                    bars.extend([(-radius, -1, block, 3), (radius - block + 1, -1, block, 3), (-1, -radius, 3, block), (-1, radius - block + 1, 3, block)]);
+                }
+                8 => {
+                    ring_bars(&mut bars, radius, t);
+                    cross(&mut bars, radius / 2, radius - radius / 2);
+                    bars.push((-half, -half, t, t));
+                }
+                9 => {
+                    ring_bars(&mut bars, radius, t + 1);
+                    bars.extend([(-radius - 2, -half, radius * 2 + 5, t), (-half, -radius - 2, t, radius * 2 + 5), (-2, -2, 5, 5)]);
+                }
+                10 => ring_bars(&mut bars, radius, t),
+                _ => {
+                    // 0 croix, 2 croix + point, 5 en T
+                    cross(&mut bars, 2, len);
+                    if kind == 5 {
+                        bars.remove(2);
+                    }
+                    if kind == 2 {
+                        bars.push((-half, -half, t, t));
+                    }
+                }
+            }
+            // Texte assemblé à la main : moins de calcul qu'un format! par barre.
+            let mut number = String::new();
+            let tail = ["\",\"type\":\"image\",\"texture\":\"textures/ui/White\",\"color\":", &color, ",\"alpha\":1,\"anchor_from\":\"top_left\",\"anchor_to\":\"top_left\",\"layer\":6,\"size\":["].concat();
+            for (k, &(x, y, w, h)) in bars.iter().enumerate() {
+                let mut item = String::with_capacity(220);
+                let mut push = |item: &mut String, value: i32| {
+                    number.clear();
+                    let _ = std::fmt::Write::write_fmt(&mut number, format_args!("{value}"));
+                    item.push_str(&number);
+                };
+                item.push_str("{\"ch");
+                push(&mut item, k as i32);
+                item.push_str("\":{\"type\":\"image");
+                item.push_str(&tail[tail.find("\",\"texture").unwrap_or(0)..]);
+                push(&mut item, w);
+                item.push(',');
+                push(&mut item, h);
+                item.push_str("],\"offset\":[");
+                push(&mut item, cx + x);
+                item.push(',');
+                push(&mut item, cy + y);
+                item.push_str("]}}");
+                items.push(item);
             }
         }
         if s.on[ARMURE] {
@@ -512,11 +738,13 @@ fn apply_look(s: &State) {
 }
 
 fn render_view(s: &mut State) {
+    THEME.set(s.style[HOTBAR].color);
     match s.view {
         View::Menu => menu_page(s),
         View::Settings(i) => settings_page(s, i),
         View::Editor => editor_page(s),
     }
+    THEME.set(0);
 }
 
 /// Réagit à un clic sur un bouton. Renvoie vrai si un réglage a changé.
@@ -533,6 +761,14 @@ fn click(s: &mut State, id: &str) -> bool {
     match (name, number, current) {
         ("tab", Some(3), _) => s.view = View::Editor,
         ("tab", Some(t), _) => s.tab = t,
+        ("cat", Some(c), _) => s.tab = c * 10,
+        ("theme", Some(t), _) if t < THEMES.len() => {
+            s.style[HOTBAR].color = t;
+            saved = true;
+        }
+        ("pg", Some(d), _) => {
+            s.tab = if d == 1 { s.tab + 1 } else { s.tab.saturating_sub(1) };
+        }
         ("on", Some(i), _) if i < COUNT => {
             s.on[i] = !s.on[i];
             if i == FULLBRIGHT {
@@ -557,8 +793,29 @@ fn click(s: &mut State, id: &str) -> bool {
             s.style[i].color = (s.style[i].color + 1) % ZOOM_KEYS.len();
             saved = true;
         }
-        ("shape", _, Some(i)) => {
-            s.style[i].color = (s.style[i].color + 1) % SHAPES.len();
+        ("sight", Some(k), _) if k < SIGHTS.len() => {
+            s.style[VISEUR].x = k as f32;
+            s.on[VISEUR] = true;
+            apply_look(s);
+            saved = true;
+        }
+        ("thick", Some(d), _) => {
+            let now = s.style[VISEUR].y as usize % 4;
+            s.style[VISEUR].y = if d == 1 { (now + 1).min(3) } else { now.saturating_sub(1) } as f32;
+            saved = true;
+        }
+        ("vsize", Some(d), _) => {
+            let step = if d == 1 { 0.25 } else { -0.25 };
+            s.style[VISEUR].size = (s.style[VISEUR].size + step).clamp(0.5, 3.0);
+            saved = true;
+        }
+        ("vcol", Some(c), _) if c < PALETTE.len() => {
+            s.style[VISEUR].color = c;
+            saved = true;
+        }
+        ("model", _, Some(i)) => {
+            let count = if i == VISEUR { SIGHTS.len() } else { HATS.len() };
+            s.style[i].x = ((s.style[i].x as usize + 1) % count) as f32;
             saved = true;
         }
         ("back", _, Some(i)) => {
@@ -667,57 +924,182 @@ fn cps(clicks: &mut VecDeque<f32>, now: f32) -> usize {
     clicks.len()
 }
 
-/// Cube unité parcouru d'un seul trait, réutilisé pour toutes les hitbox.
-fn cube_geometry() -> Option<Handle> {
-    const PATH: [(u8, u8, u8); 16] = [
-        (0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1), (0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0),
-        (1, 1, 0), (1, 1, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1), (0, 0, 1), (0, 1, 1), (0, 1, 0),
-    ];
-    let vertices = PATH
-        .iter()
-        .map(|&(x, y, z)| Vertex {
-            position: (f32::from(x), f32::from(y), f32::from(z)),
-            color: (1.0, 1.0, 1.0, 1.0),
-            uv: (0.0, 0.0),
-            data: (0.0, 0.0, 0.0, 0.0),
-        })
-        .collect();
-    drawing::create_geometry(&GeometrySpec::Line(Polyline { vertices, closed: false })).ok()
+type Dot = (f32, f32, f32);
+
+fn stroke(lines: &mut Vec<Line>, width: f32, c: [f32; 3], points: &[Dot]) {
+    lines.push(Line {
+        points: points.iter().map(|&(x, y, z)| Vector3 { x, y, z }).collect(),
+        width,
+        color: Rgba { r: c[0], g: c[1], b: c[2], a: 1.0 },
+        pattern: LinePattern::Solid,
+    });
 }
 
-/// Contours testés en profondeur : rien n'est visible à travers les murs.
-fn draw_hitboxes(cube: Handle, style: Style) {
+fn circle(at: Dot, radius: f32, height: f32) -> [Dot; 13] {
+    std::array::from_fn(|k| {
+        let a = k as f32 * std::f32::consts::TAU / 12.0;
+        (at.0 + radius * a.cos(), at.1 + height, at.2 + radius * a.sin())
+    })
+}
+
+/// Un chapeau : des anneaux (rayon, hauteur) reliés entre eux.
+fn hat(lines: &mut Vec<Line>, kind: usize, at: Dot, width: f32, c: [f32; 3]) {
+    const WHITE: [f32; 3] = [1.0, 1.0, 1.0];
+    let rings: &[(f32, f32)] = match kind {
+        0 => &[(0.29, 1.86), (0.29, 1.96)],
+        1 => &[(0.42, 1.86), (0.25, 1.87), (0.25, 2.3)],
+        2 => &[(0.45, 1.86), (0.27, 1.9), (0.14, 2.15), (0.01, 2.45)],
+        3 => &[(0.3, 1.84), (0.3, 1.92), (0.18, 2.12), (0.04, 2.28)],
+        _ => &[(0.55, 1.86), (0.27, 1.87), (0.22, 2.04)],
+    };
+    for (i, &(r, h)) in rings.iter().enumerate() {
+        let trim = (kind == 3 && i < 2) || (kind == 1 && i == 1);
+        stroke(lines, width, if trim { WHITE } else { c }, &circle(at, r, h));
+    }
+    let top = rings.len() - 1;
+    let (low, high) = (circle(at, rings[if kind == 0 { 0 } else { 1.min(top) }].0, rings[if kind == 0 { 0 } else { 1.min(top) }].1), circle(at, rings[top].0, rings[top].1));
+    for k in (0..12).step_by(2) {
+        stroke(lines, width, c, &[low[k], high[k]]);
+    }
+    if kind == 0 {
+        let base = circle(at, 0.29, 1.96);
+        for k in (0..12).step_by(2) {
+            let tip = (base[k].0, base[k].1 + 0.18, base[k].2);
+            stroke(lines, width, c, &[base[(k + 11) % 12], tip, base[k + 1]]);
+        }
+    }
+    if kind == 3 {
+        stroke(lines, width * 1.5, WHITE, &circle(at, 0.07, 2.32));
+    }
+}
+
+fn trail(lines: &mut Vec<Line>, kind: usize, path: &[Dot], width: f32, c: [f32; 3], time: f32) {
+    let lift = |dy: f32| -> Vec<Dot> { path.iter().map(|&(x, y, z)| (x, y + dy, z)).collect() };
+    match kind {
+        0 => {
+            stroke(lines, width * 2.0, c, &lift(0.5));
+            stroke(lines, width, [1.0, 1.0, 1.0], &lift(0.6));
+            stroke(lines, width * 2.0, c, &lift(0.7));
+        }
+        1 => {
+            let colors = [[1.0, 0.15, 0.15], [1.0, 0.55, 0.0], [1.0, 0.95, 0.1], [0.2, 0.9, 0.3], [0.15, 0.6, 1.0], [0.6, 0.3, 1.0]];
+            for (i, color) in colors.iter().enumerate() {
+                stroke(lines, width * 2.0, *color, &lift(1.1 - i as f32 * 0.13));
+            }
+        }
+        2 => {
+            for phase in [0.0, std::f32::consts::PI] {
+                let points: Vec<Dot> = path
+                    .iter()
+                    .enumerate()
+                    .map(|(k, &(x, y, z))| {
+                        let a = k as f32 * 0.8 + time * 6.0 + phase;
+                        (x + 0.3 * a.cos(), y + 0.7 + 0.45 * a.sin(), z + 0.3 * a.cos())
+                    })
+                    .collect();
+                stroke(lines, width, c, &points);
+            }
+        }
+        3 => {
+            for (k, &(x, y, z)) in path.iter().enumerate().step_by(3) {
+                let y = y + 0.4 + (k % 4) as f32 * 0.25;
+                let r = 0.12;
+                stroke(lines, width, c, &[(x - r, y, z), (x + r, y, z)]);
+                stroke(lines, width, c, &[(x, y - r, z), (x, y + r, z)]);
+                stroke(lines, width, c, &[(x, y, z - r), (x, y, z + r)]);
+            }
+        }
+        _ => {
+            for (k, &(x, y, z)) in path.iter().enumerate().step_by(2) {
+                let h = 0.25 + 0.2 * (time * 9.0 + k as f32).sin().abs();
+                stroke(lines, width * 2.0, [1.0, 0.4, 0.0], &[(x - 0.1, y, z), (x, y + h, z), (x + 0.1, y, z)]);
+                stroke(lines, width, [1.0, 0.9, 0.2], &[(x, y, z - 0.07), (x, y + h * 0.6, z), (x, y, z + 0.07)]);
+            }
+        }
+    }
+}
+
+/// Cosmétiques dessinés autour de soi : visibles seulement par toi, en vue à la 3e personne.
+fn draw_cosmetics(s: &State) {
+    if !(s.on[HALO] || s.on[CROWN] || s.on[TRAIL]) {
+        return;
+    }
+    let Ok(Some(world)) = player_state::read_world() else { return };
+    let at = world.position;
+    let look = |i: usize| (2.5 * s.style[i].size, PALETTE[s.style[i].color].1);
+    let mut lines = Vec::new();
+    if s.on[HALO] {
+        let (width, c) = look(HALO);
+        let height = 2.35 + 0.04 * (s.time * 3.0).sin();
+        stroke(&mut lines, width * 2.0, c, &circle(at, 0.34, height));
+        stroke(&mut lines, width, [1.0, 1.0, 1.0], &circle(at, 0.27, height));
+    }
+    if s.on[CROWN] {
+        let (width, c) = look(CROWN);
+        hat(&mut lines, s.style[CROWN].x as usize % HATS.len(), at, width, c);
+    }
+    if s.on[TRAIL] {
+        let (width, c) = look(TRAIL);
+        PATH.with(|path| {
+            let mut path = path.borrow_mut();
+            if path.back().is_none_or(|&(a, b, c)| (a - at.0).abs() + (b - at.1).abs() + (c - at.2).abs() > 0.25) {
+                path.push_back(at);
+            }
+            while path.len() > 18 {
+                path.pop_front();
+            }
+            // Le dernier point est celui des pieds : on s'arrête avant pour ne pas masquer le joueur.
+            let points: Vec<Dot> = path.iter().take(path.len().saturating_sub(2)).copied().collect();
+            if points.len() > 1 {
+                trail(&mut lines, s.style[TRAIL].x as usize % TRAILS.len(), &points, width, c, s.time);
+            }
+        });
+    }
+    if let Err(error) = render::draw_lines(&lines) {
+        let _ = hud::set_label(&format!("Idrox: cosmetiques ({})", short(&error)));
+    }
+}
+
+/// Contours des autres joueurs ; boîte standard si le jeu n'en donne aucune.
+fn draw_hitboxes(style: Style) {
+    let me = match player_state::read_world() {
+        Ok(Some(world)) => Some(world.runtime_id),
+        _ => None,
+    };
     let Ok(actors) = player_state::read_actors_limited(MAX_HITBOXES as u32) else {
         return;
     };
-    let mut draws = Vec::new();
+    let c = PALETTE[style.color].1;
+    let mut lines = Vec::new();
     for actor in actors.iter().map(|observed| &observed.actor) {
-        for b in actor.boxes.iter().take(1) {
-            draws.push(Instance {
-                geometry: cube,
-                material: None,
-                clip: None,
-                params: Vec::new(),
-                anchor: Anchor::World(WorldAnchor {
-                    dimension: actor.dimension,
-                    origin: (f64::from(b.min.0), f64::from(b.min.1), f64::from(b.min.2)),
-                }),
-                transform: Transform {
-                    translation: (0.0, 0.0, 0.0),
-                    rotation: (0.0, 0.0, 0.0, 1.0),
-                    scale: (b.max.0 - b.min.0, b.max.1 - b.min.1, b.max.2 - b.min.2),
-                },
-                tint: (PALETTE[style.color].1[0], PALETTE[style.color].1[1], PALETTE[style.color].1[2], 1.0),
-                depth: Depth::Test,
-                blend: Blend::Premultiplied,
+        if Some(actor.runtime_id) == me {
+            continue;
+        }
+        let (min, max) = match actor.boxes.first() {
+            Some(b) => (b.min, b.max),
+            None if actor.player => {
+                let (x, y, z) = actor.position;
+                ((x - 0.3, y, z - 0.3), (x + 0.3, y + 1.8, z + 0.3))
+            }
+            None => continue,
+        };
+        let p = |x: f32, y: f32, z: f32| Vector3 { x, y, z };
+        let mut add = |points: Vec<Vector3>| {
+            lines.push(Line {
+                points,
                 width: 2.0 * style.size,
-                width_mode: WidthMode::Pixels,
-                join: Join::Miter,
-                cap: Cap::Butt,
+                color: Rgba { r: c[0], g: c[1], b: c[2], a: 1.0 },
+                pattern: LinePattern::Solid,
             });
+        };
+        for y in [min.1, max.1] {
+            add(vec![p(min.0, y, min.2), p(max.0, y, min.2), p(max.0, y, max.2), p(min.0, y, max.2), p(min.0, y, min.2)]);
+        }
+        for (x, z) in [(min.0, min.2), (max.0, min.2), (max.0, max.2), (min.0, max.2)] {
+            add(vec![p(x, min.1, z), p(x, max.1, z)]);
         }
     }
-    let _ = drawing::replace_frame_group("hitbox", &draws);
+    let _ = render::draw_lines(&lines);
 }
 
 struct Idrox;
@@ -739,7 +1121,7 @@ impl Guest for Idrox {
             if s.on[FULLBRIGHT] {
                 let _ = environment::set_fullbright(true);
             }
-            menu_page(s);
+            render_view(s);
         });
     }
 
@@ -809,16 +1191,20 @@ impl Guest for Idrox {
             }
 
             let mut changed = false;
-            let mut redraw = false;
-            for event in &controls.events {
-                changed |= click(s, &event.id);
-                redraw = true;
-            }
+            // Le menu est reconstruit à l'image qui suit le clic : budget de calcul limité.
+            let mut redraw = DIRTY.replace(false);
             if redraw {
                 s.drag = None;
                 render_view(s);
-                s.hud_timer = 1.0;
-            } else if s.view == View::Editor && controls.panel_open {
+                s.hud_timer = 0.0;
+            }
+            for event in &controls.events {
+                changed |= click(s, &event.id);
+                DIRTY.set(true);
+            }
+            if !redraw && DIRTY.get() {
+                redraw = true;
+            } else if !redraw && s.view == View::Editor && controls.panel_open {
                 drag(s, controls.pointer, pressed("MouseLeft"), held("MouseLeft"));
             }
             if changed {
@@ -842,13 +1228,12 @@ impl Guest for Idrox {
                 draw_hud(s);
             }
 
+            if !rebuilt {
+                draw_cosmetics(s);
+            }
+
             if s.on[HITBOX] && !controls.panel_open && !rebuilt {
-                if s.cube.is_none() {
-                    s.cube = cube_geometry();
-                }
-                if let Some(cube) = s.cube {
-                    draw_hitboxes(cube, s.style[HITBOX]);
-                }
+                draw_hitboxes(s.style[HITBOX]);
             }
         });
     }
